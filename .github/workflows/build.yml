@@ -1,0 +1,35 @@
+name: Build
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-latest }
+          - { name: Mac, os: macos-latest }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCHORDSHAPER_TESTS=ON
+      - run: cmake --build build --config Release --parallel 4
+      - name: Run tests
+        shell: bash
+        run: |
+          t=$(find build/ChordShaperTests_artefacts -type f \( -name ChordShaperTests -o -name ChordShaperTests.exe \) | head -1)
+          "$t"
+      - name: Collect (Mac)
+        if: matrix.name == 'Mac'
+        run: |
+          mkdir out
+          cp -R build/ChordShaper_artefacts/Release/VST3/*.vst3 build/ChordShaper_artefacts/Release/AU/*.component out/
+          for p in out/*; do codesign --force --deep -s - "$p"; done
+          ditto -c -k out ChordShaper-Mac.zip
+      - name: Collect (Windows)
+        if: matrix.name == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -Path build/ChordShaper_artefacts/Release/VST3/* -DestinationPath ChordShaper-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChordShaper-${{ matrix.name }}
+          path: ChordShaper-*.zip

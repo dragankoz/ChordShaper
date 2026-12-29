@@ -1,0 +1,56 @@
+# ChordShaper
+
+A chord plugin for Windows and Mac. One codebase, same interface on both, built with JUCE 7.0.12.
+
+## Install
+- **Windows (VST3):** copy `ChordShaper.vst3` to `C:\Program Files\Common Files\VST3`
+- **Mac (VST3):** copy it to `~/Library/Audio/Plug-Ins/VST3`
+- **Mac (Audio Unit, for Logic):** copy `ChordShaper.component` to `~/Library/Audio/Plug-Ins/Components`
+
+Then rescan plugins. In Live: Settings > Plug-Ins > Rescan.
+On a Mac, a downloaded build that Apple has not notarised needs this once per file:
+`xattr -dr com.apple.quarantine "path/to/ChordShaper.vst3"`
+
+## Use another synth in Live
+1. Put ChordShaper on a MIDI track and set Sound to "Off (MIDI only)".
+2. On your synth's track, set MIDI From to the ChordShaper track, and pick ChordShaper in the box below it.
+3. Set that track's Monitor to In.
+
+Monitor In mutes clips on that track. If you drag chords onto the synth's track to play them from a clip, set Monitor back to Auto.
+
+## Drag chords into Live
+- "Drag MIDI to track" makes a clip of the whole progression. You can also drag a single pad or slot.
+- Drop it on your synth's track, or on the ChordShaper track itself. Chords in a clip are played as written there and don't trigger other chords.
+
+## Keys
+| Keys | What they do |
+|---|---|
+| C1 to G1 | Play progression slots 1-8 |
+| C2 to B2, white | Chords I to vii in your key |
+| C2 to B2, black | A chord that leads to the white key above (A# leads to IV) |
+| C3 and up | Melody, snapped to the scale if you like |
+
+## Chords from a melody
+Open "Chords from melody", then either press "Listen to track" and play the clip in Live, or load or drop a .mid file.
+Click a row to load it into the slots and hear it with the melody.
+The slots hold 8 chords, so long melodies get longer chords, up to 32 beats each.
+
+## Build it yourself
+Needs CMake 3.22+ and Visual Studio 2022 (Windows) or Xcode (Mac).
+
+    cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+    cmake --build build --config Release
+
+Pushing this folder to GitHub also builds and tests both versions. Download them from the Actions tab.
+To cross-build for Windows from Linux, add `-DCMAKE_TOOLCHAIN_FILE=cmake/mingw.cmake`.
+
+## Where to change things
+- `src/Theory.h`: scales, chord types, voicings, ready-made progressions
+- `src/Harmonise.h`: the melody styles and how chords are scored
+- `src/PluginProcessor.cpp`: MIDI handling, timing, saving
+- `src/PluginEditor.cpp`: the interface
+- `src/Synth.h`: the built-in sounds
+
+## Licence
+JUCE is free under GPLv3, which applies if you give this plugin to others, or you can buy a JUCE licence.
+The Barlow font is under the SIL Open Font License (`fonts/OFL.txt`).
