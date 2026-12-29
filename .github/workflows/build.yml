@@ -26,15 +26,25 @@ concurrency:
 jobs:
   windows:
     name: Windows
-    # To build on your own PC, set the repository variable WINDOWS_RUNNER to "self-hosted".
-    # Needs Visual Studio with C++, CMake and Git on that PC. Without the variable, GitHub's PC is used.
-    runs-on: ${{ vars.WINDOWS_RUNNER || 'windows-latest' }}
+    # Builds on the self-hosted runner on Dragan's PC, which uses no Actions credits. Only safe while the
+    # repository is private. To use GitHub's PC instead, set the repository variable WINDOWS_RUNNER to "windows-latest".
+    runs-on: ${{ vars.WINDOWS_RUNNER || 'self-hosted' }}
     timeout-minutes: 30
     defaults:
       run:
         shell: cmd
     steps:
       - uses: actions/checkout@v4
+      - name: Find CMake
+        # Visual Studio includes CMake but doesn't put it on the PATH.
+        run: |
+          where cmake >nul 2>&1 && exit /b 0
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -find Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe`) do (
+            echo %%~dpi>>"%GITHUB_PATH%"
+            exit /b 0
+          )
+          echo CMake was not found. Install the Visual Studio C++ Build Tools.
+          exit /b 1
       - name: Configure
         run: cmake -S . -B build -A x64 -DCHORDSHAPER_TESTS=ON
       - name: Build
