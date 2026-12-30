@@ -22,6 +22,7 @@ ChordShaper is Dragan Kocovski's chord-writing plugin, similar in basic function
 | Drag a single pad or slot into Live | New in the latest build. Passed in a test host, not yet tried in Live |
 | Exported clips playing correctly on the plugin's own track | Fixed in the latest build. Passed automated tests, not yet tried in Live |
 | Sketchpad and 16 slots | Built. Covered by automated tests, not yet tried in Live |
+| Rhythmpad: rhythms and arps | Built. Covered by automated tests, not yet tried in Live |
 | Mac version | Not built or tested |
 | Installer and code signing | Not started |
 
@@ -69,6 +70,9 @@ With "16 slot keys" on (parameter `slotkeys`, off by default), slots 1 to 16 are
 | `src/PluginProcessor.*` | MIDI, timing, melody capture, saving, MIDI export |
 | `src/PluginEditor.*` | The interface |
 | `src/Sketchpad.cpp` | The Sketchpad screen (declared in `PluginEditor.h`) |
+| `src/Rhythm.h` | Rhythms and arps: the examples, editing, and the notes each one plays. No JUCE. Playback and MIDI export both use `rhythmEvents`, so they match. |
+| `src/Rhythmpad.cpp` | The Rhythmpad screen (declared in `PluginEditor.h`) |
+| `src/Drums.h` | The practice drums, which are only heard and never sent as MIDI |
 | `src/Help.h` | The wording of the popup help. Shown while the Help button is on. |
 | `src/Synth.h` | Built-in sounds |
 | `tests/Tests.cpp` | Automated tests, and optional interface screenshots |
