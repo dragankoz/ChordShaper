@@ -58,6 +58,30 @@ jobs:
           path: build/ChordShaper_artefacts/Release/VST3/*.vst3
           if-no-files-found: error
           retention-days: 30
+      - name: Install into this PC's VST3 folder
+        # Only on Dragan's PC. The newest build wins, whether it is from main or a pull request.
+        # Live can keep the old file loaded, so that is renamed rather than overwritten.
+        if: >-
+          runner.environment == 'self-hosted' &&
+          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        run: |
+          set "SRC=build\ChordShaper_artefacts\Release\VST3\ChordShaper.vst3\Contents\x86_64-win\ChordShaper.vst3"
+          set "DEST=%CommonProgramFiles%\VST3\ChordShaper.vst3\Contents\x86_64-win"
+          if not exist "%DEST%\" mkdir "%DEST%" 2>nul
+          del /q "%DEST%\*.old" "%DEST%\*.new" 2>nul
+          copy /y "%SRC%" "%DEST%\ChordShaper.new" >nul || goto failed
+          if not exist "%DEST%\ChordShaper.vst3" goto place
+          ren "%DEST%\ChordShaper.vst3" "ChordShaper-%GITHUB_RUN_ID%-%GITHUB_RUN_ATTEMPT%.old" || goto failed
+          :place
+          ren "%DEST%\ChordShaper.new" ChordShaper.vst3 || goto restore
+          echo Installed in %DEST%. Restart Live if it was open.
+          echo Installed in `%DEST%`. Restart Live if it was open.>>"%GITHUB_STEP_SUMMARY%"
+          exit /b 0
+          :restore
+          ren "%DEST%\ChordShaper-%GITHUB_RUN_ID%-%GITHUB_RUN_ATTEMPT%.old" ChordShaper.vst3
+          :failed
+          echo ::warning::Not installed. The runner's account (NETWORK SERVICE) needs Modify permission on "%CommonProgramFiles%\VST3\ChordShaper.vst3". The download is still available.
+          exit /b 0
 
   mac:
     name: Mac
