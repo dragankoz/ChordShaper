@@ -21,8 +21,8 @@ ChordShaper is Dragan Kocovski's chord-writing plugin, similar in basic function
 | Drag the whole progression into Live | Confirmed in Live 12.4.16 on 30 December, using the previous build |
 | Drag a single pad or slot into Live | New in the latest build. Passed in a test host, not yet tried in Live |
 | Exported clips playing correctly on the plugin's own track | Fixed in the latest build. Passed automated tests, not yet tried in Live |
-| Sketchpad and 16 slots | Built. Covered by automated tests, not yet tried in Live |
-| Rhythmpad: rhythms and arps | Built. Covered by automated tests, not yet tried in Live |
+| ProgressionShaper and 16 slots | Built. Covered by automated tests, not yet tried in Live |
+| RhythmShaper: rhythms and arps | Built. Covered by automated tests, not yet tried in Live |
 | Mac version | Not built or tested |
 | Installer and code signing | Not started |
 
@@ -31,6 +31,8 @@ ChordShaper is Dragan Kocovski's chord-writing plugin, similar in basic function
 - **Name:** ChordShaper, chosen by Dragan. It was called Chord Bench in the first build.
 - **Release:** it will be released publicly.
 - **Platforms:** Windows and Mac, shared code, same interface.
+- **Screen names:** ProgressionShaper and RhythmShaper, renamed by Dragan on 30 December 2026. In the code and in saved sets they are still Sketchpad and Rhythmpad, so older sets keep loading.
+- **Look:** flat panels, square corners and thin outlines, in ChordShaper's own light and dark colours. It follows the desktop's light or dark setting, not Ableton's theme.
 - **Melody feature:** take a solo MIDI line and offer several chord versions that fit it.
 
 ## Features
@@ -41,7 +43,7 @@ ChordShaper is Dragan Kocovski's chord-writing plugin, similar in basic function
 - **Voicings:** Close, Open, Drop 2, Spread, Shell, plus inversions, octave and an added bass note
 - **Smooth:** picks the inversion closest to the previous chord. It overrides the Inversion setting.
 - **Feel:** strum (0 to 80 ms) and humanise
-- **Sketchpad:** a second screen where the chords that could follow fan out from the one you picked. Brighter is higher, darker is lower, experimental is further out. 27 genres plus "Any genre", 19 of them electronic
+- **ProgressionShaper:** a second screen where the chords that could follow fan out from the one you picked. Brighter is higher, darker is lower, experimental is further out. 27 genres plus "Any genre", 19 of them electronic
 - **Progression:** 16 slots in two rows, 11 ready-made progressions, follows Live or plays by itself. Each slot is two buttons: the top half plays the chord, the bottom half has - and + to change its length by one bar (right-click for any length)
 - **Melody notes:** as played, or snapped to the scale, pentatonic or current chord
 - **Detect key:** listens, then lists the likeliest keys
@@ -53,12 +55,16 @@ ChordShaper is Dragan Kocovski's chord-writing plugin, similar in basic function
 
 | Keys | MIDI notes | What they do |
 |---|---|---|
-| C1 to G1 | 36 to 43 | Play slots 1 to 8 |
+| C0 to D#1 | 24 to 39 | Play slots 1 to 16 |
 | C2 to B2, white | 48 to 59 | Chords I to vii |
 | C2 to B2, black | 48 to 59 | Leading chords. A# leads to IV, the others lead to the white key above |
 | C3 and up | 60+ | Melody |
 
-With "16 slot keys" on (parameter `slotkeys`, off by default), slots 1 to 16 are on C1 to D#2 (36 to 51), chords on C3 to B3 (60 to 71) and melody from C4 (72). E2 to B2 do nothing. Both layouts are in `zones` in `PluginProcessor.h`.
+E1 to B1 do nothing. With "Slots from C1" on (parameter `slotkeys`, off by default, called "16 slot keys" before), the slots are on C1 to D#2 (36 to 51), chords on C3 to B3 (60 to 71) and melody from C4 (72). E2 to B2 do nothing. Both layouts are in `zones` in `PluginProcessor.h`. Until 30 December 2026 the default was slots 1 to 8 on C1 to G1, and sets saved then now use C0 too.
+
+The editor takes the keyboard when clicked, for the Delete key. It uses up every Delete and Backspace, also with nothing to remove, so they can't delete something in Live. All other keys are passed on (`ChordShaperEditor::keyPressed`).
+
+On the plugin's keyboard, keys you press are coral and the notes being played are a softer green.
 
 ## Code map
 
@@ -66,12 +72,12 @@ With "16 slot keys" on (parameter `slotkeys`, off by default), slots 1 to 16 are
 |---|---|
 | `src/Theory.h` | Scales, chord types, naming, voicings, progressions, key detection. No JUCE. |
 | `src/Harmonise.h` | Melody styles and the search that picks chords. No JUCE. |
-| `src/Sketch.h` | What Sketchpad offers: the chord table, genres and ranking. No JUCE. |
+| `src/Sketch.h` | What ProgressionShaper offers: the chord table, genres and ranking. No JUCE. |
 | `src/PluginProcessor.*` | MIDI, timing, melody capture, saving, MIDI export |
 | `src/PluginEditor.*` | The interface |
-| `src/Sketchpad.cpp` | The Sketchpad screen (declared in `PluginEditor.h`) |
+| `src/Sketchpad.cpp` | The ProgressionShaper screen (declared in `PluginEditor.h`) |
 | `src/Rhythm.h` | Rhythms and arps: the examples, editing, and the notes each one plays. No JUCE. Playback and MIDI export both use `rhythmEvents`, so they match. |
-| `src/Rhythmpad.cpp` | The Rhythmpad screen (declared in `PluginEditor.h`) |
+| `src/Rhythmpad.cpp` | The RhythmShaper screen (declared in `PluginEditor.h`) |
 | `src/Drums.h` | The practice drums, which are only heard and never sent as MIDI |
 | `src/Help.h` | The wording of the popup help. Shown while the Help button is on. |
 | `src/Synth.h` | Built-in sounds |
@@ -85,7 +91,7 @@ With "16 slot keys" on (parameter `slotkeys`, off by default), slots 1 to 16 are
 - **Notes** are tracked in groups with a count per pitch, so overlapping chords that share notes don't leave notes hanging.
 - **Slots** are always voiced from slot 1 onwards, so playback and exported MIDI match.
 - **Melody chords** come from a best-path (Viterbi) search. It scores how well each chord fits the melody, how strong the move from the last chord is, and what the style prefers. Each new version is nudged away from the earlier ones.
-- **Sketchpad** edits the same slots as the main screen. The chord table is placed by hand for major and minor. The other 12 scales put their own seven chords in the middle and borrow the rest. The electronic genres follow counts from real tracks where there were enough charts, and the rest are general knowledge: see `docs/genre-chords.md`. A genre whose style isn't `plainStyle` decides the chord type, otherwise the Chord setting does. Genre and the open screen are saved as state properties, not parameters.
+- **ProgressionShaper** edits the same slots as the main screen. The chord table is placed by hand for major and minor. The other 12 scales put their own seven chords in the middle and borrow the rest. The electronic genres follow counts from real tracks where there were enough charts, and the rest are general knowledge: see `docs/genre-chords.md`. A genre whose style isn't `plainStyle` decides the chord type, otherwise the Chord setting does. Genre and the open screen are saved as state properties, not parameters.
 - **"% fit"** is the share of melody time that lands on chord notes. It is not a quality score.
 - **Three or more notes starting at exactly the same moment** are treated as a chord from a clip and passed through untouched. This stops exported clips from triggering other chords.
 - **The interface** is drawn at 980 x 640 and scaled. Positions are in `ChordShaperEditor::layout()`.
@@ -148,7 +154,6 @@ Web searches only, no trade mark registers. No product called ChordShaper turned
 
 ## Known limits
 
-- Progressions hold 16 chords, but the trigger keys only play slots 1 to 8 unless "16 slot keys" is on.
 - Versions made from a melody have up to 8 chords. For long melodies each chord gets longer, up to 32 beats, so very long melodies are only partly covered.
 - The melody feature works best on a single line. It doesn't separate chords or several voices.
 - Melody timing depends on Live running. Without it, timing starts from the first note at the current tempo.

@@ -5,9 +5,23 @@
 
 namespace ui
 {
-const juce::Colour ground { 0xff20313a }, panel { 0xff2a3f49 }, well { 0xff18262d }, line { 0xff43606c },
-                   text { 0xfff1ece0 }, dim { 0xffa3b8bd }, ink { 0xff17242a }, accent { 0xfff1ece0 },
-                   stable { 0xff8cc5ae }, moving { 0xffe9bf62 }, tense { 0xffe5846a };
+// ChordShaper's own colours, a dark set and a light one. useDark() swaps them, and everything reads them as it draws.
+struct Colours
+{
+    juce::Colour gap, ground, panel, well, hover, frame,           // between sections, a section, an empty slot, a control, under the mouse, thin outlines
+                 text, dim, accent, onAccent, fill,                // accent marks what is on, fill is how far a slider is
+                 cellA, cellB, bandTop, bandBottom, whiteKey, blackKey;
+};
+extern const Colours darkColours, lightColours;
+extern Colours now;
+const juce::Colour stable { 0xff8cc5ae }, moving { 0xffe9bf62 }, tense { 0xffe5846a }, ink { 0xff17242a }, pale { 0xfff1ece0 };   // the chord colours, and what is written on them
+juce::Colour lineColour (juce::Colour);                            // a chord colour for thin lines: deeper when the background is light
+void useDark (bool);
+bool desktopIsDark();                                              // the light or dark setting in Windows or macOS
+inline bool (*isDark)() = desktopIsDark;                           // the tests replace it
+
+void drawBox (juce::Graphics&, juce::Rectangle<float>, juce::Colour fill, float edge = 1.0f);   // flat, with a thin outline
+juce::Rectangle<float> slim (juce::Rectangle<int>);                // where a control's box is drawn, a little less high than the area it can be clicked in
 juce::Font font (float size, bool bold = false);
 juce::Colour degreeColour (int degree);
 void drawOptions (juce::Graphics&, juce::Rectangle<int>, const juce::StringArray&, int selected, bool enabled);
@@ -15,6 +29,7 @@ void drawOptions (juce::Graphics&, juce::Rectangle<int>, const juce::StringArray
 struct Look : juce::LookAndFeel_V4
 {
     Look();
+    void updateColours();
     void drawComboBox (juce::Graphics&, int, int, bool, int, int, int, int, juce::ComboBox&) override;
     juce::Font getComboBoxFont (juce::ComboBox&) override { return font (15.0f); }
     juce::Font getPopupMenuFont() override { return font (16.0f); }
@@ -109,6 +124,7 @@ struct Slot : juce::Component, juce::DragAndDropTarget, HelpArea
     void showLengths();
     ChordShaperProcessor& proc; const int index; const bool compact; bool over = false, pressed = false, selected = false, bassOnly = false;
     std::function<void()> onSelect;                                // Sketchpad and Rhythmpad: a click opens the chord instead of only playing it
+    std::function<void()> onHighlight;                             // the main screen: a click also marks the slot, for the Delete key
     const char *openHelp = help::sketchSlot, *emptyHelp = help::sketchEmpty;
 };
 
@@ -134,9 +150,29 @@ struct Keyboard : juce::Component, HelpArea
     void mouseUp (const juce::MouseEvent&) override;
     juce::Rectangle<float> keyBounds (int note) const;
     int noteAt (juce::Point<float>) const;
+    enum Light { off, pressed, playing };
+    Light lightOf (int note) const;
+    static juce::Colour colourOf (Light, bool black);
     void press (int note);
     static constexpr int low = 24, high = 96;
     ChordShaperProcessor& proc; int held = -1;
+};
+
+// The three screens, across the top of the window.
+struct Tabs : juce::Component, HelpArea
+{
+    static constexpr int height = 32, tabWidth = 156;
+    Tabs() { setMouseCursor (juce::MouseCursor::NormalCursor); }
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent& e) override { if (const int t = tabAt (e.getPosition()); t >= 0 && t != open && onPick != nullptr) onPick (t); }
+    void mouseMove (const juce::MouseEvent& e) override { if (const int t = tabAt (e.getPosition()); t != hover) { hover = t; repaint(); } }
+    void mouseExit (const juce::MouseEvent&) override { hover = -1; repaint(); }
+    juce::String helpAt (juce::Point<int>) const override;
+    juce::Rectangle<int> tabArea (int i) const { return { 4 + i * (tabWidth + 2), 4, tabWidth, height - 4 }; }
+    int tabAt (juce::Point<int> p) const { for (int i = 0; i < 3; ++i) if (tabArea (i).contains (p)) return i; return -1; }
+    void show (int tab) { open = tab; repaint(); }
+    int open = 0, hover = -1;                                      // 0 ChordShaper, 1 ProgressionShaper, 2 RhythmShaper
+    std::function<void (int)> onPick;
 };
 
 // Chord versions built around a melody. Covers the chord pads while it is open.
@@ -193,8 +229,10 @@ struct Sketchpad : juce::Component, HelpArea, private juce::Timer
         juce::Path link; float linkWidth = 0;
     };
     const Node* nodeAt (juce::Point<int>) const;
-    void press (const Node&);
+    void press (const Node&);                                      // a double click: picks it
+    void preview (const theory::Chord&);                           // a click: only plays it
     void select (int slot);
+    void removeSelected();                                         // the Delete key
     void moreIdeas();
     void cutAfter();
     void clearAll();
@@ -247,6 +285,7 @@ struct Rhythmpad : juce::Component, HelpArea
     int target() const { return one ? slot : ChordShaperProcessor::allSlots; }
     void store (const theory::Rhythm&);                            // a step that Undo can take back
     void select (int slot);
+    void removeSelected();                                         // the Delete key
     void setScope (bool onlyThisChord);
     void setMode (bool arp);
     void pick (int row);
@@ -306,10 +345,19 @@ public:
     ui::MelodyPanel& getMelodyPanel() { return melodyPanel; }
     void setHelp (bool);
     juce::Component& getContent() { return content; }
-    static constexpr int designW = 980, designH = 640;
+    static constexpr int designW = 980, designH = 640;                       // the screens, under the tabs
+    // Delete empties the highlighted slot. The key is always used up here, so it can't go on to delete something in Live.
+    // Every other key is left alone and reaches Live as usual.
+    bool keyPressed (const juce::KeyPress&) override;
+    void letGoOfDelete() { deleteHeld = false; }
+    void highlight (int slot);                                     // on the ChordShaper screen; the other two have their own
+    int highlighted = -1;
+    static constexpr int windowH = designH + ui::Tabs::height;
+    ui::Tabs& getTabs() { return tabs; }
+    void showScreen (int tab);
 
 private:
-    struct Content : juce::Component, ui::HelpArea { juce::String helpAt (juce::Point<int>) const override; ChordShaperEditor& e; explicit Content (ChordShaperEditor& x) : e (x) {} void paint (juce::Graphics&) override; };
+    struct Content : juce::Component, ui::HelpArea { juce::String helpAt (juce::Point<int>) const override; ChordShaperEditor& e; explicit Content (ChordShaperEditor& x) : e (x) { setWantsKeyboardFocus (true); } void paint (juce::Graphics&) override; };
     using ComboAttachment = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
@@ -323,11 +371,15 @@ private:
 
     ChordShaperProcessor& proc;
     ui::Look look;
+    bool dark = true;
+    int ticks = 0;
+    void updateTheme();
     Content content { *this };
+    ui::Tabs tabs;
     juce::ComboBox key, scale, sound, melody, genre;
     juce::TextButton detect { "Detect key" }, play { "Play" }, sync { "Follow Live" }, presets { "Progressions" }, clear { "Clear" },
-                     smooth { "Smooth" }, bass { "Bass note" }, keys { "Trigger keys" }, slotKeys { "16 slot keys" }, fromMelody { "Chords from melody" }, helpButton { "Help" },
-                     openSketchpad { "Sketchpad" }, openRhythmpad { "Rhythmpad" }, rhythm { "Rhythm on" }, drums { "Practice drums" }, closeSketchpad { juce::String::fromUTF8 ("\xe2\x80\xb9 Main screen") };
+                     smooth { "Smooth" }, bass { "Bass note" }, keys { "Trigger keys" }, slotKeys { "Slots from C1" }, fromMelody { "Chords from melody" }, helpButton { "Help" },
+                     rhythm { "Rhythm on" }, drums { "Practice drums" };
     juce::Slider volume, strum, human;
     ui::Segments type, voicing, inversion, octave;
     juce::OwnedArray<ui::Pad> pads;
@@ -341,6 +393,6 @@ private:
     juce::OwnedArray<ButtonAttachment> buttonAttachments;
     juce::OwnedArray<SliderAttachment> sliderAttachments;
     ui::HelpWindow helpWindow { content, helpButton };
-    int lastKeyHash = -1, lastPlaying = -2, lastBeatsPerBar = 0;
+    bool deleteHeld = false; int lastKeyHash = -1, lastPlaying = -2, lastBeatsPerBar = 0;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ChordShaperEditor)
 };

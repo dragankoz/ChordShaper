@@ -1,6 +1,6 @@
 # Where the electronic genre chords come from
 
-Sketchpad's Genre menu reads `genres()` in `src/Sketch.h`. This page records the evidence behind its electronic genres, gathered on 30 December 2026.
+ProgressionShaper's Genre menu reads `genres()` in `src/Sketch.h`. This page records the evidence behind its electronic genres, gathered on 30 December 2026.
 
 Chords are written as in the code: semitones above the key, `m` for minor. In A minor, `0m 8 3 10` is Am F C G.
 

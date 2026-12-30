@@ -31,7 +31,7 @@ static AudioProcessorValueTreeState::ParameterLayout createLayout()
     toggle ("smooth", "Smooth voicing", true);
     toggle ("bass", "Add bass note", true);
     toggle ("keys", "Keyboard triggers", true);
-    toggle ("slotkeys", "16 slot keys", false);
+    toggle ("slotkeys", "Slots from C1", false);
     toggle ("sync", "Follow Live", true);
     toggle ("rhythm", "Rhythm on", true);
     amount ("strum", "Strum", 80.0f, 0.0f);
