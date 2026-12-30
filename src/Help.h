@@ -1,0 +1,83 @@
+#pragma once
+#include <juce_core/juce_core.h>
+
+// Every description shown by the Help button. The first line is the heading, the rest is the description.
+namespace help
+{
+inline const char* const button    = "Help\nTurns these descriptions on or off. While it's on, point at anything to see what it does.";
+
+// Top row
+inline const char* const key       = "Key\nThe home note. All the chords and the melody notes follow it.";
+inline const char* const scale     = "Scale\nThe set of notes your chords are built from. Major sounds bright, Minor sounds darker, and the others each have their own mood.";
+inline const char* const detect    = "Detect key\nClick it, play some notes or a clip through this track, then click it again to see the likeliest keys.";
+inline const char* const sound     = "Sound\nThe built-in sound. Choose \"Off (MIDI only)\" when you're playing another synth from this track.";
+inline const char* const volume    = "Volume\nHow loud the built-in sound is. It doesn't change the MIDI sent to other synths.";
+
+// Chord pads, by row
+inline const char* const padRows[] {
+    "In key\nThe seven chords that belong to your key and scale. These always sound right together.",
+    "Leads to\nEach chord here pulls towards the \"In key\" chord directly above it. Play it just before that chord.",
+    "Borrowed\nChords taken from the minor version of your key, or the major version if you're in a minor scale. Good for a surprise." };
+inline const char* const padUse    = " Click to hear one, or drag it into a slot below or onto a MIDI track.";
+inline const char* const padAdd    = "Add to progression\nPuts this chord in the next empty slot.";
+
+// Chord shape
+inline const char* const type      = "Chord\nWhich notes each chord has, from a plain triad to a rich 11.";
+inline const char* const voicing   = "Voicing\nHow the notes of each chord are spaced out.";
+inline const char* const inversion = "Inversion\nWhich note of the chord is at the bottom.";
+inline const char* const types[] {
+    "Triad\nThe basic three-note chord.",
+    "6\nAdds the sixth note. Warm and a little old-fashioned.",
+    "7\nAdds the seventh note. Richer, common in soul, jazz and house.",
+    "9\nAdds the seventh and ninth notes. Lush and smooth.",
+    "11\nAdds the seventh, ninth and eleventh notes. The fullest sound here.",
+    "add9\nA basic chord plus the ninth note, without the seventh. Open and bright.",
+    "sus2\nSwaps the middle note for the second. Open, neither happy nor sad.",
+    "sus4\nSwaps the middle note for the fourth. Sounds like it wants to move on." };
+inline const char* const voicings[] {
+    "Close voicing\nKeeps the notes as near to each other as possible.",
+    "Open voicing\nLifts the second note up an octave for more space.",
+    "Drop 2 voicing\nMoves the second note from the top down an octave. A classic guitar and jazz piano sound.",
+    "Spread voicing\nLifts every other note up an octave. The widest sound.",
+    "Shell voicing\nLeaves out the fifth in chords of four or more notes, for a leaner sound. Triads stay the same." };
+inline const char* const inversions[] {
+    "Root position\nThe chord's own root note is the lowest, before any added bass note.",
+    "1st inversion\nMoves the lowest note up an octave, so the second note is at the bottom.",
+    "2nd inversion\nMoves the two lowest notes up an octave, so the third note is at the bottom.",
+    "3rd inversion\nMoves the three lowest notes up an octave. Needs a chord of four or more notes." };
+inline const char* const inversionOff = " Smooth is choosing the inversion now. Turn Smooth off to pick it yourself.";
+inline const char* const octave    = "Octave\nMoves all the chords up or down by whole octaves. 0 is the normal position.";
+inline const char* const smooth    = "Smooth\nPicks the inversion closest to the previous chord, so the notes move as little as possible. Turn it off to choose the inversion yourself.";
+inline const char* const bass      = "Bass note\nAdds the chord's root note underneath.";
+inline const char* const keys      = "Trigger keys\nLets your keyboard play slots from C1 to G1, chords from C2 to B2 and melody from C3 up. Turn it off to pass notes straight through.";
+inline const char* const strum     = "Strum\nPlays the notes of each chord one after another, like a guitar. Further right is slower, up to 80 ms between notes.";
+inline const char* const human     = "Humanise\nAdds small random changes to timing and loudness, so chords sound less like a machine.";
+inline const char* const melody    = "Melody\nWhat happens to notes you play from C3 up. Leave them as played, or move each one to the nearest note in the scale, pentatonic scale or current chord.";
+
+// Progression
+inline const char* const play      = "Play\nLoops the progression without starting Live. Click again to stop.";
+inline const char* const sync      = "Follow Live\nPlays the progression in time whenever Live is playing.";
+inline const char* const presets   = "Progressions\nFills the slots with a ready-made progression in your key. This replaces the chords already there.";
+inline const char* const clear     = "Clear\nEmpties all eight slots.";
+inline const char* const fromMelody = "Chords from melody\nMakes eight chord versions that fit a melody. You can also drop a .mid file anywhere on this window.";
+inline const char* const handle    = "Drag MIDI to track\nDrag this onto a MIDI track to make a clip of the whole progression, or click it to save a .mid file.";
+inline const char* const slotEmpty = "Empty slot\nDrag a chord here, or press + on a chord. The slots play from left to right.";
+inline const char* const slot      = "Progression slot\nClick to hear it. Drag it to another slot to swap them, or onto a MIDI track to make a clip.";
+inline const char* const slotBeats = "Length\nClick to change how many beats this chord lasts.";
+inline const char* const slotRemove = "Remove\nEmpties this slot.";
+
+// Keyboard
+inline const char* const keyboard  = "Keyboard\nShows the notes being played. Click a key to play it.";
+inline const char* const keySlots  = "Slot keys, C1 to G1\nEach key plays one progression slot, from 1 to 8.";
+inline const char* const keyChords = "Chord keys, C2 to B2\nWhite keys play the seven \"In key\" chords. Black keys play a chord that leads to the white key above, except A#, which leads to chord IV.";
+inline const char* const keyMelody = "Melody keys, C3 and up\nPlay single notes over your chords. The Melody setting decides whether they're moved to fit.";
+
+// Chords from melody
+inline const char* const melodyPanel = "Chords from a melody\nGive it a tune and it suggests eight sets of chords that fit. Your melody is drawn on the left.";
+inline const char* const record    = "Listen to track\nClick it, then press play in Live. It stops by itself when Live stops or loops.";
+inline const char* const open      = "Load MIDI file\nOpens a melody from a .mid file.";
+inline const char* const hear      = "Hear melody\nPlays your melody along with the chords when Live is stopped.";
+inline const char* const more      = "More ideas\nMakes a fresh set of eight versions for the same melody.";
+inline const char* const close     = "Close\nGoes back to the chord pads. The chords you picked stay in the slots.";
+inline const char* const variation = "Chord version\nClick to put these chords in the slots and hear them. \"% fit\" is how much of the melody lands on chord notes. A lower number can still sound good.";
+} // namespace help

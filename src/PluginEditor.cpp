@@ -58,13 +58,61 @@ void Look::drawLinearSlider (Graphics& g, int x, int y, int w, int h, float pos,
 }
 
 //==============================================================================
-Segments::Segments (ChordShaperProcessor& p, const char* id)
+static TextLayout helpLayout (const String& t)
+{
+    AttributedString s;
+    s.setLineSpacing (1.0f);
+    s.append (t.upToFirstOccurrenceOf ("\n", false, false) + "\n", font (16.0f, true), text);
+    s.append (t.fromFirstOccurrenceOf ("\n", false, false), font (15.0f), text);
+    TextLayout l;
+    l.createLayoutWithBalancedLineLengths (s, 290.0f);
+    return l;
+}
+Rectangle<int> Look::getTooltipBounds (const String& t, Point<int> pos, Rectangle<int> area)
+{
+    const auto l = helpLayout (t);
+    const int w = (int) std::ceil (l.getWidth()) + 24, h = (int) std::ceil (l.getHeight()) + 18;
+    return Rectangle<int> (pos.x > area.getCentreX() ? pos.x - w - 8 : pos.x + 14,
+                           pos.y > area.getCentreY() ? pos.y - h - 12 : pos.y + 22, w, h).constrainedWithin (area.reduced (4));
+}
+void Look::drawTooltip (Graphics& g, const String& t, int w, int h)
+{
+    const auto r = Rectangle<int> (w, h).toFloat();
+    g.setColour (well); g.fillRoundedRectangle (r, 6);
+    g.setColour (dim);  g.drawRoundedRectangle (r.reduced (0.5f), 6, 1);
+    helpLayout (t).draw (g, r.withTrimmedLeft (12).withTrimmedTop (9));
+}
+String helpFor (const Component* c, Point<int> p)
+{
+    for (; c != nullptr; c = c->getParentComponent())
+    {
+        String t;
+        if (auto* area = dynamic_cast<const HelpArea*> (c)) t = area->helpAt (p);
+        else if (auto* client = dynamic_cast<TooltipClient*> (const_cast<Component*> (c))) t = client->getTooltip();
+        if (t.isNotEmpty()) return t;
+        if (auto* parent = c->getParentComponent()) p = parent->getLocalPoint (c, p);
+    }
+    return {};
+}
+String HelpWindow::getTipFor (Component& c)
+{
+    // Asking about the button checks that no menu is open, no mouse button is down and the window is in front.
+    if (TooltipWindow::getTipFor (button).isEmpty() || ! (on || &c == &button)) return {};
+    return helpFor (&c, c.getMouseXYRelative());
+}
+
+//==============================================================================
+Segments::Segments (ChordShaperProcessor& p, const char* id, StringArray h) : helpTexts (std::move (h))
 {
     auto* param = p.params.getParameter (id);
     options = param->getAllValueStrings();
     attachment = std::make_unique<ParameterAttachment> (*param, [this] (float v) { selected = roundToInt (v); repaint(); });
     attachment->sendInitialUpdate();
     setMouseCursor (MouseCursor::PointingHandCursor);
+}
+String Segments::helpAt (Point<int> p) const
+{
+    return helpTexts[helpTexts.size() == 1 ? 0 : optionAt (p.x)] + (isEnabled() ? "" : help::inversionOff);
 }
 void Segments::paint (Graphics& g)
 {
@@ -83,7 +131,7 @@ void Segments::paint (Graphics& g)
 void Segments::mouseDown (const MouseEvent& e)
 {
     if (isEnabled())
-        attachment->setValueAsCompleteGesture ((float) jlimit (0, options.size() - 1, e.x * options.size() / jmax (1, getWidth())));
+        attachment->setValueAsCompleteGesture ((float) optionAt (e.x));
 }
 
 //==============================================================================
@@ -96,9 +144,9 @@ static void drawChordName (Graphics& g, const String& name, Rectangle<float> r, 
 Pad::Pad (ChordShaperProcessor& p, int r, int d) : proc (p), row (r), degree (d)
 {
     setMouseCursor (MouseCursor::PointingHandCursor);
-    setTooltip ("Click to hear it. Drag it into a slot below or onto a MIDI track, or press + to add it to the next empty slot.");
     refresh();
 }
+String Pad::helpAt (Point<int> p) const { return addArea().contains (p) ? String (help::padAdd) : String (help::padRows[row]) + help::padUse; }
 void Pad::refresh()
 {
     const int k = proc.choice ("key"), s = proc.choice ("scale");
@@ -149,9 +197,11 @@ void Pad::mouseDrag (const MouseEvent& e)
 void Pad::mouseUp (const MouseEvent&) { if (pressed) { pressed = false; proc.stopAudition(); repaint(); } }
 
 //==============================================================================
-Slot::Slot (ChordShaperProcessor& p, int i) : proc (p), index (i)
+Slot::Slot (ChordShaperProcessor& p, int i) : proc (p), index (i) {}
+String Slot::helpAt (Point<int> p) const
 {
-    setTooltip ("Click to hear it. Drag it to swap slots, or onto a MIDI track. Click the beats to change the length.");
+    return ! proc.getSlot (index).valid() ? help::slotEmpty : removeArea().contains (p) ? help::slotRemove
+         : beatsArea().contains (p) ? help::slotBeats : help::slot;
 }
 void Slot::paint (Graphics& g)
 {
@@ -219,7 +269,7 @@ void Slot::itemDropped (const SourceDetails& d)
 //==============================================================================
 DragHandle::DragHandle (ChordShaperProcessor& p) : proc (p)
 {
-    setTooltip ("Drag this onto a MIDI track to make a clip, or click it to save a .mid file.");
+    setTooltip (help::handle);
     setMouseCursor (MouseCursor::DraggingHandCursor);
 }
 bool DragHandle::ready() const
@@ -280,6 +330,14 @@ int Keyboard::noteAt (Point<float> p) const
             if (isBlack (n) == (black == 1) && keyBounds (n).contains (p)) return n;
     return -1;
 }
+String Keyboard::helpAt (Point<int> p) const
+{
+    const int n = noteAt (p.toFloat());
+    if (proc.choice ("keys") == 0 || proc.listening) return help::keyboard;
+    return n >= zones::melodyLow ? help::keyMelody
+         : n >= zones::padLow ? help::keyChords
+         : n >= zones::slotLow && n <= zones::slotHigh ? help::keySlots : help::keyboard;
+}
 void Keyboard::paint (Graphics& g)
 {
     const bool trig = proc.choice ("keys") != 0 && ! proc.listening;
@@ -328,9 +386,10 @@ MelodyPanel::MelodyPanel (ChordShaperProcessor& p) : proc (p)
     for (auto* b : { &record, &open, &hear, &more, &close }) addAndMakeVisible (b);
     hear.setClickingTogglesState (true); hear.setToggleState (true, dontSendNotification);
     hear.onClick = [this] { visibilityChanged(); };
-    hear.setTooltip ("Plays your melody along with the chords when Live is stopped.");
-    record.setTooltip ("Then press play in Live. It stops by itself when Live stops or loops.");
-    more.setTooltip ("Makes a fresh set for the same melody.");
+    hear.setTooltip (help::hear);
+    record.setTooltip (help::record);
+    more.setTooltip (help::more);
+    open.setTooltip (help::open); close.setTooltip (help::close);
     record.onClick = [this] { listen(); };
     more.onClick = [this] { ++seed; regenerate(); };
     open.onClick = [this]
@@ -479,13 +538,17 @@ void MelodyPanel::paint (Graphics& g)
 //==============================================================================
 ChordShaperEditor::ChordShaperEditor (ChordShaperProcessor& p)
     : AudioProcessorEditor (p), proc (p),
-      type (p, "type"), voicing (p, "voicing"), inversion (p, "inversion"), octave (p, "octave"), handle (p), keyboard (p), melodyPanel (p)
+      type (p, "type", StringArray (help::types, numElementsInArray (help::types))),
+      voicing (p, "voicing", StringArray (help::voicings, numElementsInArray (help::voicings))),
+      inversion (p, "inversion", StringArray (help::inversions, numElementsInArray (help::inversions))),
+      octave (p, "octave", { help::octave }), handle (p), keyboard (p), melodyPanel (p)
 {
     setLookAndFeel (&look);
-    tooltips.setLookAndFeel (&look);
+    helpWindow.setLookAndFeel (&look);
     addAndMakeVisible (content);
 
     setupCombo (key, "key"); setupCombo (scale, "scale"); setupCombo (sound, "sound"); setupCombo (melody, "melody");
+    key.setTooltip (help::key); scale.setTooltip (help::scale); sound.setTooltip (help::sound); melody.setTooltip (help::melody);
 
     for (auto* b : { &detect, &play, &presets, &clear }) content.addAndMakeVisible (b);
     const auto toggle = [this] (TextButton& b, const char* id, const char* tip)
@@ -493,14 +556,15 @@ ChordShaperEditor::ChordShaperEditor (ChordShaperProcessor& p)
         b.setClickingTogglesState (true); b.setTooltip (tip); content.addAndMakeVisible (b);
         buttonAttachments.add (new ButtonAttachment (proc.params, id, b));
     };
-    toggle (sync, "sync", "Plays the progression in time whenever Live is playing.");
-    toggle (smooth, "smooth", "Picks the inversion closest to the previous chord. Turn off to choose the inversion yourself.");
-    toggle (bass, "bass", "Adds the chord's root note underneath.");
-    toggle (keys, "keys", "C1-G1 play the slots, C2-B2 play chords, C3 and up play melody. Turn off to pass notes straight through.");
-    detect.setTooltip ("Click, play some notes or a clip through this track, then click again to see the likely keys.");
+    toggle (sync, "sync", help::sync);
+    toggle (smooth, "smooth", help::smooth);
+    toggle (bass, "bass", help::bass);
+    toggle (keys, "keys", help::keys);
+    detect.setTooltip (help::detect);
     detect.onClick = [this] { toggleListening(); };
     play.onClick = [this] { proc.preview = ! proc.preview.load(); };
-    play.setTooltip ("Loops the progression without starting Live.");
+    play.setTooltip (help::play);
+    presets.setTooltip (help::presets); clear.setTooltip (help::clear);
     presets.onClick = [this] { showProgressions(); };
     clear.onClick = [this] { for (int i = 0; i < proc.numSlots; ++i) { proc.setSlot (i, {}); proc.setBeats (i, 4); } content.repaint(); };
 
@@ -510,9 +574,9 @@ ChordShaperEditor::ChordShaperEditor (ChordShaperProcessor& p)
         s.setTooltip (tip); s.setPopupDisplayEnabled (true, true, this); content.addAndMakeVisible (s);
         sliderAttachments.add (new SliderAttachment (proc.params, id, s));
     };
-    slider (volume, "volume", "Volume of the built-in sound");
-    slider (strum, "strum", "Milliseconds between the notes of a chord"); strum.setTextValueSuffix (" ms");
-    slider (human, "human", "Small random changes to timing and velocity"); human.setTextValueSuffix (" %");
+    slider (volume, "volume", help::volume);
+    slider (strum, "strum", help::strum); strum.setTextValueSuffix (" ms");
+    slider (human, "human", help::human); human.setTextValueSuffix (" %");
 
     for (auto* s : { &type, &voicing, &inversion, &octave }) content.addAndMakeVisible (s);
     for (int r = 0; r < 3; ++r) for (int d = 0; d < 7; ++d) content.addAndMakeVisible (pads.add (new ui::Pad (proc, r, d)));
@@ -521,11 +585,16 @@ ChordShaperEditor::ChordShaperEditor (ChordShaperProcessor& p)
     content.addAndMakeVisible (keyboard);
 
     content.addAndMakeVisible (fromMelody);
-    fromMelody.setTooltip ("Makes eight chord versions that fit a melody. You can also drop a .mid file anywhere on this window.");
+    fromMelody.setTooltip (help::fromMelody);
     fromMelody.onClick = [this] { showMelody (! melodyPanel.isVisible()); };
     melodyPanel.close.onClick = [this] { showMelody (false); };
     content.addChildComponent (melodyPanel);
     melodyPanel.regenerate();
+
+    content.addAndMakeVisible (helpButton);
+    helpButton.setTooltip (help::button);
+    helpButton.onClick = [this] { setHelp (! proc.showHelp); };
+    setHelp (proc.showHelp);
 
     layout();
     const int w = proc.editorWidth;                  // read first: setting the limits below resizes the window
@@ -540,7 +609,7 @@ ChordShaperEditor::~ChordShaperEditor()
 {
     proc.stopAudition();
     proc.listening = false; proc.capturing = false; proc.hearMelody = false;
-    tooltips.setLookAndFeel (nullptr);
+    helpWindow.setLookAndFeel (nullptr);
     setLookAndFeel (nullptr);
 }
 
@@ -563,8 +632,8 @@ void ChordShaperEditor::resized()
 void ChordShaperEditor::layout()
 {
     content.setBounds (0, 0, designW, designH);
-    key.setBounds (166, 18, 88, 32); scale.setBounds (262, 18, 156, 32); detect.setBounds (426, 18, 178, 32);
-    sound.setBounds (676, 18, 150, 32); volume.setBounds (838, 18, 122, 32);
+    key.setBounds (166, 18, 84, 32); scale.setBounds (258, 18, 154, 32); detect.setBounds (420, 18, 156, 32);
+    sound.setBounds (636, 18, 140, 32); volume.setBounds (786, 18, 98, 32); helpButton.setBounds (896, 18, 64, 32);
 
     const int heights[] { 88, 60, 60 };
     int y = 68;
@@ -595,11 +664,33 @@ void ChordShaperEditor::Content::paint (Graphics& g)
     g.setFont (ui::font (15.0f));
     g.setColour (ui::dim);
     const auto label = [&g] (const char* t, int x, int y, int w, Justification j = Justification::centredLeft) { g.drawText (t, x, y, w, 32, j, false); };
-    label ("Sound", 610, 18, 58, Justification::centredRight);
+    label ("Sound", 576, 18, 52, Justification::centredRight);
     label ("In key", 20, 96, 84); label ("Leads to", 20, 178, 84); label ("Borrowed", 20, 246, 84);
     label ("Chord", 20, 308, 84); label ("Voicing", 576, 308, 62);
     label ("Inversion", 20, 348, 84); label ("Octave", 320, 348, 54);
     label ("Strum", 20, 388, 84); label ("Humanise", 324, 388, 72); label ("Melody", 576, 388, 62);
+}
+
+// The words beside a control give the same help as the control.
+String ChordShaperEditor::Content::helpAt (Point<int> p) const
+{
+    const std::pair<Rectangle<int>, const char*> labels[] {
+        { { 576, 18, 60, 32 }, help::sound },
+        { { 20, 68, 88, 88 }, help::padRows[0] }, { { 20, 164, 88, 60 }, help::padRows[1] }, { { 20, 232, 88, 60 }, help::padRows[2] },
+        { { 20, 308, 88, 32 }, help::type },
+        { { 576, 308, 66, 32 }, help::voicing },
+        { { 20, 348, 88, 32 }, help::inversion }, { { 320, 348, 56, 32 }, help::octave },
+        { { 20, 388, 88, 32 }, help::strum }, { { 324, 388, 76, 32 }, help::human }, { { 576, 388, 66, 32 }, help::melody } };
+    for (auto& l : labels) if (l.first.contains (p)) return l.second;
+    return {};
+}
+
+void ChordShaperEditor::setHelp (bool on)
+{
+    proc.showHelp = helpWindow.on = on;
+    helpButton.setToggleState (on, dontSendNotification);
+    if (! on) helpWindow.hideTip();
+    for (auto* s : { &volume, &strum, &human }) s->setPopupDisplayEnabled (true, ! on, this);   // the value on hover would cover the help
 }
 
 void ChordShaperEditor::showMelody (bool show)
@@ -674,6 +765,7 @@ void ChordShaperEditor::timerCallback()
     const int hash = proc.choice ("key") + 12 * (proc.choice ("scale") + 32 * proc.choice ("type"));
     if (hash != lastKeyHash) { lastKeyHash = hash; for (auto* p : pads) p->refresh(); }
 
+    if (helpWindow.on != proc.showHelp) setHelp (proc.showHelp);     // a saved set was loaded while the window was open
     if (melodyPanel.isVisible()) melodyPanel.tick();
     detect.setEnabled (! proc.capturing);
     inversion.setEnabled (proc.choice ("smooth") == 0);

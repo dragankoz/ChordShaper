@@ -1,5 +1,6 @@
 #pragma once
 #include "PluginProcessor.h"
+#include "Help.h"
 
 namespace ui
 {
@@ -18,21 +19,43 @@ struct Look : juce::LookAndFeel_V4
     void positionComboBoxText (juce::ComboBox&, juce::Label&) override;
     void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool, bool) override;
     void drawButtonText (juce::Graphics&, juce::TextButton&, bool, bool) override;
+    juce::Rectangle<int> getTooltipBounds (const juce::String&, juce::Point<int>, juce::Rectangle<int>) override;
+    void drawTooltip (juce::Graphics&, const juce::String&, int, int) override;
     void drawLinearSlider (juce::Graphics&, int, int, int, int, float, float, float, juce::Slider::SliderStyle, juce::Slider&) override;
 };
 
-// A row of options, one selected.
-struct Segments : juce::Component
+// A component whose help depends on where the mouse is.
+struct HelpArea
 {
-    Segments (ChordShaperProcessor&, const char* id);
+    virtual ~HelpArea() = default;
+    virtual juce::String helpAt (juce::Point<int>) const = 0;
+};
+juce::String helpFor (const juce::Component*, juce::Point<int>);
+
+// The popup descriptions. Only the Help button has one while help is off.
+struct HelpWindow : juce::TooltipWindow
+{
+    HelpWindow (juce::Component& parent, juce::Component& b) : TooltipWindow (&parent, 350), button (b)
+    { setOpaque (false); setInterceptsMouseClicks (false, false); }
+    juce::String getTipFor (juce::Component&) override;
+    juce::Component& button; bool on = false;
+};
+
+// A row of options, one selected.
+struct Segments : juce::Component, HelpArea
+{
+    Segments (ChordShaperProcessor&, const char* id, juce::StringArray helpTexts);
+    juce::String helpAt (juce::Point<int>) const override;
+    int optionAt (int x) const { return juce::jlimit (0, options.size() - 1, x * options.size() / juce::jmax (1, getWidth())); }
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
-    juce::StringArray options; int selected = 0;
+    juce::StringArray options, helpTexts; int selected = 0;   // one help text for each option, or one for them all
     std::unique_ptr<juce::ParameterAttachment> attachment;
 };
 
-struct Pad : juce::Component, juce::SettableTooltipClient
+struct Pad : juce::Component, HelpArea
 {
+    juce::String helpAt (juce::Point<int>) const override;
     Pad (ChordShaperProcessor&, int row, int degree);
     void refresh();
     void paint (juce::Graphics&) override;
@@ -46,8 +69,9 @@ struct Pad : juce::Component, juce::SettableTooltipClient
     theory::Chord chord; juce::String name, label; bool lit = false, pressed = false;
 };
 
-struct Slot : juce::Component, juce::DragAndDropTarget, juce::SettableTooltipClient
+struct Slot : juce::Component, juce::DragAndDropTarget, HelpArea
 {
+    juce::String helpAt (juce::Point<int>) const override;
     Slot (ChordShaperProcessor&, int index);
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
@@ -74,8 +98,9 @@ struct DragHandle : juce::Component, juce::SettableTooltipClient
     std::unique_ptr<juce::FileChooser> chooser;
 };
 
-struct Keyboard : juce::Component
+struct Keyboard : juce::Component, HelpArea
 {
+    juce::String helpAt (juce::Point<int>) const override;
     explicit Keyboard (ChordShaperProcessor& p) : proc (p) {}
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
@@ -89,8 +114,9 @@ struct Keyboard : juce::Component
 };
 
 // Chord versions built around a melody. Covers the chord pads while it is open.
-struct MelodyPanel : juce::Component
+struct MelodyPanel : juce::Component, HelpArea
 {
+    juce::String helpAt (juce::Point<int> p) const override { return rowAt (p) >= 0 ? help::variation : help::melodyPanel; }
     explicit MelodyPanel (ChordShaperProcessor&);
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -129,10 +155,12 @@ public:
     void showMelody (bool);
     bool shouldDropFilesWhenDraggedExternally (const juce::DragAndDropTarget::SourceDetails&, juce::StringArray&, bool&) override;
     ui::MelodyPanel& getMelodyPanel() { return melodyPanel; }
+    void setHelp (bool);
+    juce::Component& getContent() { return content; }
     static constexpr int designW = 980, designH = 640;
 
 private:
-    struct Content : juce::Component { ChordShaperEditor& e; explicit Content (ChordShaperEditor& x) : e (x) {} void paint (juce::Graphics&) override; };
+    struct Content : juce::Component, ui::HelpArea { juce::String helpAt (juce::Point<int>) const override; ChordShaperEditor& e; explicit Content (ChordShaperEditor& x) : e (x) {} void paint (juce::Graphics&) override; };
     using ComboAttachment = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
@@ -147,7 +175,7 @@ private:
     Content content { *this };
     juce::ComboBox key, scale, sound, melody;
     juce::TextButton detect { "Detect key" }, play { "Play" }, sync { "Follow Live" }, presets { "Progressions" }, clear { "Clear" },
-                     smooth { "Smooth" }, bass { "Bass note" }, keys { "Trigger keys" }, fromMelody { "Chords from melody" };
+                     smooth { "Smooth" }, bass { "Bass note" }, keys { "Trigger keys" }, fromMelody { "Chords from melody" }, helpButton { "Help" };
     juce::Slider volume, strum, human;
     ui::Segments type, voicing, inversion, octave;
     juce::OwnedArray<ui::Pad> pads;
@@ -158,7 +186,7 @@ private:
     juce::OwnedArray<ComboAttachment> comboAttachments;
     juce::OwnedArray<ButtonAttachment> buttonAttachments;
     juce::OwnedArray<SliderAttachment> sliderAttachments;
-    juce::TooltipWindow tooltips { this, 600 };
+    ui::HelpWindow helpWindow { content, helpButton };
     int lastKeyHash = -1, lastPlaying = -2;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ChordShaperEditor)
 };

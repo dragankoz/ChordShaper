@@ -78,6 +78,7 @@ public:
     std::atomic<int> capturedCount { 0 };
 
     int editorWidth = 980;
+    bool showHelp = false;
 
 private:
     struct Command { enum Type { chordOn, chordOff, keyOn, keyOff } type; uint64_t chord; int note; };
