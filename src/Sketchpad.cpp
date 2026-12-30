@@ -10,11 +10,12 @@ static constexpr double moveMs = 340, hoverMs = 220, hearMs = 1100;
 static String nameOf (const theory::Chord& c) { return String (theory::chordName (c)); }
 static Rectangle<float> around (float x, float w, float h) { return { x - w / 2, middle - h / 2, w, h }; }
 
-Sketchpad::Sketchpad (ChordShaperProcessor& p) : proc (p), handle (p)
+Sketchpad::Sketchpad (ChordShaperProcessor& p) : proc (p), handle (p, false), bassHandle (p, true)
 {
     setOpaque (true);
     for (auto* b : { &more, &cut, &play, &sync, &clear }) addAndMakeVisible (b);
     addAndMakeVisible (handle);
+    addAndMakeVisible (bassHandle);
     for (int i = 0; i < proc.numSlots; ++i)
     {
         auto* s = slots.add (new Slot (proc, i, true));
@@ -34,7 +35,7 @@ Sketchpad::Sketchpad (ChordShaperProcessor& p) : proc (p), handle (p)
 void Sketchpad::resized()
 {
     play.setBounds (20, 450 - top, 96, 44);   sync.setBounds (20, 498 - top, 96, 44);
-    clear.setBounds (810, 450 - top, 150, 44); handle.setBounds (810, 498 - top, 150, 44);
+    clear.setBounds (810, 450 - top, 150, 44); handle.setBounds (810, 498 - top, 73, 44); bassHandle.setBounds (887, 498 - top, 73, 44);
     for (int i = 0; i < slots.size(); ++i) slots[i]->setBounds (124 + i % 8 * 85, (i < 8 ? 450 : 498) - top, 81, 44);
 }
 
@@ -44,7 +45,9 @@ void Sketchpad::visibilityChanged()
     held = false; hover = -1;
     if (! isVisible()) { stopTimer(); return; }
     const auto used = filled();
+    page = 0;
     if (activeSlot < 0 || ! proc.getSlot (activeSlot).valid()) activeSlot = used.empty() ? -1 : used.back();
+    if ((int) used.size() == proc.numSlots && activeSlot == used.back()) activeSlot = used.front();   // nothing can follow the last of 16
     rebuild();
     moveIn (activeAt);
 }

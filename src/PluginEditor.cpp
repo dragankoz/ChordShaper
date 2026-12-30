@@ -95,6 +95,13 @@ String helpFor (const Component* c, Point<int> p)
     }
     return {};
 }
+String keyHelp (const char* t, const zones::Layout& z)
+{
+    const auto name = [] (int n) { return MidiMessage::getMidiNoteName (n, true, true, 3); };
+    return String (t).replace ("{slots}", name (z.slotLow) + " to " + name (z.slotHigh))
+                     .replace ("{chords}", name (z.padLow) + " to " + name (z.padHigh))
+                     .replace ("{melody}", name (z.melodyLow));
+}
 String HelpWindow::getTipFor (Component& c)
 {
     // Asking about the button checks that no menu is open, no mouse button is down and the window is in front.
@@ -115,18 +122,19 @@ String Segments::helpAt (Point<int> p) const
 {
     return helpTexts[helpTexts.size() == 1 ? 0 : optionAt (p.x)] + (isEnabled() ? "" : help::inversionOff);
 }
-void Segments::paint (Graphics& g)
+void Segments::paint (Graphics& g) { drawOptions (g, getLocalBounds(), options, selected, isEnabled()); }
+void drawOptions (Graphics& g, Rectangle<int> area, const StringArray& options, int selected, bool enabled)
 {
-    const auto r = getLocalBounds().toFloat();
+    const auto r = area.toFloat();
     g.setColour (well); g.fillRoundedRectangle (r, 5);
     const float w = r.getWidth() / (float) options.size();
     for (int i = 0; i < options.size(); ++i)
     {
-        const auto c = Rectangle<float> ((float) i * w, 0, w, r.getHeight());
+        const auto c = Rectangle<float> (r.getX() + (float) i * w, r.getY(), w, r.getHeight());
         if (i == selected) { g.setColour (accent); g.fillRoundedRectangle (c.reduced (2), 4); }
-        g.setColour ((i == selected ? ink : text).withAlpha (isEnabled() ? 1.0f : 0.4f));
+        g.setColour ((i == selected ? ink : text).withAlpha (enabled ? 1.0f : 0.4f));
         g.setFont (font (15.0f));
-        g.drawText (options[i], c, Justification::centred, false);
+        g.drawFittedText (options[i], c.reduced (3, 0).toNearestInt(), Justification::centred, 1, 0.7f);
     }
 }
 void Segments::mouseDown (const MouseEvent& e)
@@ -142,12 +150,19 @@ static void drawChordName (Graphics& g, const String& name, Rectangle<float> r, 
     g.drawFittedText (name, r.toNearestInt(), Justification::centredLeft, 1, 0.6f);
 }
 
+static void drawBassGrip (Graphics& g, Rectangle<int> r, Colour back, Colour front)
+{
+    g.setColour (back); g.fillRoundedRectangle (r.toFloat(), 4);
+    g.setColour (front); g.setFont (font (12.0f, true));
+    g.drawText ("Bass", r, Justification::centred, false);
+}
+
 Pad::Pad (ChordShaperProcessor& p, int r, int d) : proc (p), row (r), degree (d)
 {
     setMouseCursor (MouseCursor::PointingHandCursor);
     refresh();
 }
-String Pad::helpAt (Point<int> p) const { return addArea().contains (p) ? String (help::padAdd) : String (help::padRows[row]) + help::padUse; }
+String Pad::helpAt (Point<int> p) const { return addArea().contains (p) ? String (help::padAdd) : bassArea().contains (p) ? String (help::bassGrip) : String (help::padRows[row]) + help::padUse; }
 void Pad::refresh()
 {
     const int k = proc.choice ("key"), s = proc.choice ("scale");
@@ -172,7 +187,8 @@ void Pad::paint (Graphics& g)
     g.setFont (font (14.0f));
     g.drawText (label, t.removeFromTop (18), Justification::topLeft, false);
     g.setColour (solid ? ink : text);
-    drawChordName (g, name, t, row == theory::scaleRow ? 25.0f : 19.0f);
+    drawChordName (g, name, isMouseOver() ? t.withRight ((float) bassArea().getX() - 2) : t, row == theory::scaleRow ? 25.0f : 19.0f);
+    if (isMouseOver()) drawBassGrip (g, bassArea(), solid ? ink : line, text);
 
     const auto a = addArea().toFloat().withSizeKeepingCentre (10, 10);
     g.setColour (solid ? ink.withAlpha (0.8f) : dim);
@@ -187,13 +203,14 @@ void Pad::mouseDown (const MouseEvent& e)
         if (auto* p = getParentComponent()) p->repaint();
         return;
     }
+    bassOnly = bassArea().contains (e.getPosition());
     pressed = true; proc.audition (chord); repaint();
 }
 void Pad::mouseDrag (const MouseEvent& e)
 {
     if (! pressed || e.getDistanceFromDragStart() < 8) return;
     if (auto* c = DragAndDropContainer::findParentDragContainerFor (this))
-        if (! c->isDragAndDropActive()) c->startDragging ("pad:" + String ((int64) chord.pack()), this);
+        if (! c->isDragAndDropActive()) c->startDragging ((bassOnly ? "basspad:" : "pad:") + String ((int64) chord.pack()), this);
 }
 void Pad::mouseUp (const MouseEvent&) { if (pressed) { pressed = false; proc.stopAudition(); repaint(); } }
 
@@ -201,8 +218,8 @@ void Pad::mouseUp (const MouseEvent&) { if (pressed) { pressed = false; proc.sto
 Slot::Slot (ChordShaperProcessor& p, int i, bool c) : proc (p), index (i), compact (c) {}
 String Slot::helpAt (Point<int> p) const
 {
-    return ! proc.getSlot (index).valid() ? (compact ? help::sketchEmpty : help::slotEmpty) : removeArea().contains (p) ? help::slotRemove
-         : minusArea().contains (p) ? help::slotShorter : plusArea().contains (p) ? help::slotLonger : compact ? help::sketchSlot : help::slot;
+    return ! proc.getSlot (index).valid() ? (compact ? emptyHelp : help::slotEmpty) : removeArea().contains (p) ? help::slotRemove : bassArea().contains (p) ? help::bassGrip
+         : minusArea().contains (p) ? help::slotShorter : plusArea().contains (p) ? help::slotLonger : compact ? openHelp : help::slot;
 }
 void Slot::paint (Graphics& g)
 {
@@ -228,14 +245,25 @@ void Slot::paint (Graphics& g)
             g.fillRoundedRectangle (r, 6);
         };
         half (top, light ? accent : line);
+        const auto words = bottom.withTrimmedLeft (minusArea().getWidth()).withTrimmedRight (plusArea().getWidth());
+        if (! words.isEmpty()) half (words, panel);
         half (minusArea(), panel);
         half (plusArea(), panel);
 
         g.setColour (light ? ink : text);
-        drawChordName (g, String::fromUTF8 (theory::chordName (c).c_str()), top.toFloat().withTrimmedLeft (compact ? 10.0f : 12.0f).withTrimmedRight (compact ? 4.0f : 26.0f), 18.0f);
+        auto space = top.toFloat().withTrimmedLeft (compact ? 10.0f : 12.0f).withTrimmedRight ((compact ? 4.0f : 26.0f) + (proc.hasOwnRhythm (index) ? 10.0f : 0.0f));
+        if (isMouseOver()) space.setRight ((float) bassArea().getX() - 2);
+        drawChordName (g, String::fromUTF8 (theory::chordName (c).c_str()), space, 18.0f);
+        if (isMouseOver()) drawBassGrip (g, bassArea(), light ? ink : well, text);
         const auto x = removeArea().toFloat().withSizeKeepingCentre (8, 8);
         g.setColour (light ? ink.withAlpha (0.8f) : dim);
         if (! compact) { g.drawLine ({ x.getTopLeft(), x.getBottomRight() }, 1.6f); g.drawLine ({ x.getBottomLeft(), x.getTopRight() }, 1.6f); }
+
+        if (proc.hasOwnRhythm (index))                        // it has its own rhythm
+        {
+            g.setColour ((light ? ink : moving).withAlpha (proc.rhythmOn() ? 1.0f : 0.4f));
+            g.fillEllipse (Rectangle<float> (7, 7).withCentre ({ (float) getWidth() - (compact ? 9.0f : 30.0f), (float) top.getCentreY() }));
+        }
 
         g.setColour (text);
         g.setFont (font (14.0f));
@@ -277,20 +305,24 @@ void Slot::mouseDown (const MouseEvent& e)
     const auto c = proc.getSlot (index);
     if (! c.valid()) return;
     if (removeArea().contains (e.getPosition())) { proc.setSlot (index, {}); repaint(); return; }
-    if (lengthArea().contains (e.getPosition()))
+    const bool longer = plusArea().contains (e.getPosition()), sized = longer || minusArea().contains (e.getPosition());
+    if (sized || (e.mods.isPopupMenu() && lengthArea().contains (e.getPosition())))
     {
-        if (e.mods.isPopupMenu()) showLengths(); else { proc.setBeats (index, proc.steppedBeats (index, plusArea().contains (e.getPosition()) ? 1 : -1)); repaint(); }
+        if (e.mods.isPopupMenu()) showLengths(); else { proc.setBeats (index, proc.steppedBeats (index, longer ? 1 : -1)); repaint(); }
         return;
     }
+    bassOnly = bassArea().contains (e.getPosition());
     pressed = true;
-    if (onSelect != nullptr) onSelect(); else proc.audition (c);
+    if (onSelect != nullptr) onSelect();
+    else if (proc.rhythmPlaying (index).held) proc.audition (c);
+    else proc.auditionSlot (index, true);
     repaint();
 }
 void Slot::mouseDrag (const MouseEvent& e)
 {
     if (! pressed || e.getDistanceFromDragStart() < 8) return;
     if (auto* c = DragAndDropContainer::findParentDragContainerFor (this))
-        if (! c->isDragAndDropActive()) c->startDragging ("slot:" + String (index), this);
+        if (! c->isDragAndDropActive()) c->startDragging ((bassOnly ? "bassslot:" : "slot:") + String (index), this);
 }
 void Slot::mouseUp (const MouseEvent&) { if (pressed) { pressed = false; if (onSelect == nullptr) proc.stopAudition(); repaint(); } }
 void Slot::itemDropped (const SourceDetails& d)
@@ -299,21 +331,14 @@ void Slot::itemDropped (const SourceDetails& d)
     const auto s = d.description.toString();
     const auto v = s.fromFirstOccurrenceOf (":", false, false);
     if (s.startsWith ("pad:")) proc.setSlot (index, theory::Chord::unpack ((uint64_t) v.getLargeIntValue()));
-    else if (s.startsWith ("slot:") && isPositiveAndBelow (v.getIntValue(), ChordShaperProcessor::numSlots))
-    {
-        const int from = v.getIntValue();
-        const auto a = proc.getSlot (from), b = proc.getSlot (index);
-        const int ba = proc.getBeats (from), bb = proc.getBeats (index);
-        proc.setSlot (from, b); proc.setBeats (from, bb);
-        proc.setSlot (index, a); proc.setBeats (index, ba);
-    }
+    else if (s.startsWith ("slot:") && isPositiveAndBelow (v.getIntValue(), ChordShaperProcessor::numSlots)) proc.swapSlots (v.getIntValue(), index);
     if (auto* p = getParentComponent()) p->repaint();
 }
 
 //==============================================================================
-DragHandle::DragHandle (ChordShaperProcessor& p) : proc (p)
+DragHandle::DragHandle (ChordShaperProcessor& p, bool b) : proc (p), bassOnly (b)
 {
-    setTooltip (help::handle);
+    setTooltip (bassOnly ? help::bassHandle : help::handle);
     setMouseCursor (MouseCursor::DraggingHandCursor);
 }
 bool DragHandle::ready() const
@@ -326,7 +351,7 @@ void DragHandle::paint (Graphics& g)
     const bool on = ready();
     g.setColour (on ? stable : well); g.fillRoundedRectangle (getLocalBounds().toFloat(), 5);
     g.setColour (on ? ink : dim); g.setFont (font (15.0f, true));
-    g.drawText ("Drag MIDI to track", getLocalBounds(), Justification::centred, false);
+    g.drawFittedText (bassOnly ? "Drag bass" : "Drag chords", getLocalBounds().reduced (3, 0), Justification::centred, getHeight() > 40 ? 2 : 1, 0.8f);
 }
 File writeMidiFile (const MidiFile& midi, const String& name)
 {
@@ -338,7 +363,7 @@ File writeMidiFile (const MidiFile& midi, const String& name)
     if (s.openedOk()) midi.writeTo (s);
     return f;
 }
-File DragHandle::writeFile() const { return writeMidiFile (proc.createMidiFile(), proc.progressionName()); }
+File DragHandle::writeFile() const { return bassOnly ? writeMidiFile (proc.createBassMidiFile(), "Bass " + proc.progressionName()) : writeMidiFile (proc.createMidiFile(), proc.progressionName()); }
 void DragHandle::mouseDrag (const MouseEvent& e)
 {
     if (dragging || ! ready() || e.getDistanceFromDragStart() < 6) return;
@@ -378,9 +403,10 @@ String Keyboard::helpAt (Point<int> p) const
 {
     const int n = noteAt (p.toFloat());
     if (proc.choice ("keys") == 0 || proc.listening) return help::keyboard;
-    return n >= zones::melodyLow ? help::keyMelody
-         : n >= zones::padLow ? help::keyChords
-         : n >= zones::slotLow && n <= zones::slotHigh ? help::keySlots : help::keyboard;
+    const auto& z = proc.keyLayout();
+    return keyHelp (n >= z.melodyLow ? help::keyMelody
+                  : n >= z.padLow && n <= z.padHigh ? help::keyChords
+                  : n >= z.slotLow && n <= z.slotHigh ? (z.slotHigh - z.slotLow >= 8 ? help::keySlots16 : help::keySlots) : help::keyboard, z);
 }
 void Keyboard::paint (Graphics& g)
 {
@@ -394,9 +420,10 @@ void Keyboard::paint (Graphics& g)
     };
     if (trig)
     {
-        zone (zones::slotLow, zones::slotHigh, "Slots 1-8", moving);
-        zone (zones::padLow, zones::padHigh, "Chords", stable);
-        zone (zones::melodyLow, high, "Melody", dim);
+        const auto& z = proc.keyLayout();
+        zone (z.slotLow, z.slotHigh, "Slots 1-" + String (z.slotHigh - z.slotLow + 1), moving);
+        zone (z.padLow, z.padHigh, "Chords", stable);
+        zone (z.melodyLow, high, "Melody", dim);
     }
     for (int black = 0; black < 2; ++black)
         for (int n = low; n <= high; ++n)
@@ -585,14 +612,14 @@ ChordShaperEditor::ChordShaperEditor (ChordShaperProcessor& p)
       type (p, "type", StringArray (help::types, numElementsInArray (help::types))),
       voicing (p, "voicing", StringArray (help::voicings, numElementsInArray (help::voicings))),
       inversion (p, "inversion", StringArray (help::inversions, numElementsInArray (help::inversions))),
-      octave (p, "octave", { help::octave }), handle (p), keyboard (p), melodyPanel (p), sketchpad (p)
+      octave (p, "octave", { help::octave }), handle (p, false), bassHandle (p, true), keyboard (p), melodyPanel (p), sketchpad (p), rhythmpad (p)
 {
     setLookAndFeel (&look);
     helpWindow.setLookAndFeel (&look);
     addAndMakeVisible (content);
 
     setupCombo (key, "key"); setupCombo (scale, "scale"); setupCombo (sound, "sound"); setupCombo (melody, "melody");
-    key.setTooltip (help::key); scale.setTooltip (help::scale); sound.setTooltip (help::sound); melody.setTooltip (help::melody);
+    key.setTooltip (help::key); scale.setTooltip (help::scale); sound.setTooltip (help::sound);
 
     for (auto* b : { &detect, &play, &presets, &clear }) content.addAndMakeVisible (b);
     const auto toggle = [this] (TextButton& b, const char* id, const char* tip)
@@ -604,6 +631,9 @@ ChordShaperEditor::ChordShaperEditor (ChordShaperProcessor& p)
     toggle (smooth, "smooth", help::smooth);
     toggle (bass, "bass", help::bass);
     toggle (keys, "keys", help::keys);
+    toggle (slotKeys, "slotkeys", help::slotKeys);
+    toggle (rhythm, "rhythm", help::rhythm);
+    updateKeyHelp();
     detect.setTooltip (help::detect);
     detect.onClick = [this] { toggleListening(); };
     play.onClick = [this] { proc.preview = ! proc.preview.load(); };
@@ -626,6 +656,7 @@ ChordShaperEditor::ChordShaperEditor (ChordShaperProcessor& p)
     for (int r = 0; r < 3; ++r) for (int d = 0; d < 7; ++d) content.addAndMakeVisible (pads.add (new ui::Pad (proc, r, d)));
     for (int i = 0; i < proc.numSlots; ++i) content.addAndMakeVisible (slots.add (new ui::Slot (proc, i)));
     content.addAndMakeVisible (handle);
+    content.addAndMakeVisible (bassHandle);
     content.addAndMakeVisible (keyboard);
 
     content.addAndMakeVisible (fromMelody);
@@ -639,27 +670,34 @@ ChordShaperEditor::ChordShaperEditor (ChordShaperProcessor& p)
     openSketchpad.setTooltip (help::sketchpad);
     openSketchpad.getProperties().set ("outline", true);
     openSketchpad.onClick = [this] { showSketchpad (true); };
+    content.addAndMakeVisible (openRhythmpad);
+    openRhythmpad.setTooltip (help::rhythmpad);
+    openRhythmpad.getProperties().set ("outline", true);
+    openRhythmpad.onClick = [this] { showRhythmpad (true); };
+    content.addChildComponent (drums);
+    drums.setTooltip (help::drums);
+    drums.onClick = [this] { proc.practiceDrums = ! proc.practiceDrums.load(); drums.setToggleState (proc.practiceDrums, dontSendNotification); };
     content.addChildComponent (closeSketchpad);
     closeSketchpad.setTooltip (help::mainScreen);
-    closeSketchpad.onClick = [this] { showSketchpad (false); };
+    closeSketchpad.onClick = [this] { showSketchpad (false); showRhythmpad (false); };
     for (size_t i = 0; i < theory::genres().size(); ++i)
     {
         const auto& g = theory::genres()[i];
         if (i == 1 || (i > 1 && g.electronic != theory::genres()[i - 1].electronic)) genre.addSectionHeading (g.electronic ? "Electronic" : "Other styles");
         genre.addItem (g.name, (int) i + 1);
     }
-    genre.setTooltip (help::genre);
     genre.setSelectedId (proc.genre + 1, dontSendNotification);
-    genre.onChange = [this] { sketchpad.setGenre (genre.getSelectedId() - 1); };
+    genre.onChange = [this] { if (rhythmpad.isVisible()) { proc.genre = genre.getSelectedId() - 1; rhythmpad.repaint(); } else sketchpad.setGenre (genre.getSelectedId() - 1); };
     content.addChildComponent (genre);
     content.addChildComponent (sketchpad);
+    content.addChildComponent (rhythmpad);
 
     content.addAndMakeVisible (helpButton);
     helpButton.setTooltip (help::button);
     helpButton.onClick = [this] { setHelp (! proc.showHelp); };
     setHelp (proc.showHelp);
 
-    showSketchpad (proc.showSketchpad);              // also lays everything out
+    if (proc.showRhythmpad) showRhythmpad (true); else showSketchpad (proc.showSketchpad);              // also lays everything out
     const int w = proc.editorWidth;                  // read first: setting the limits below resizes the window
     setResizable (true, true);
     getConstrainer()->setFixedAspectRatio ((double) designW / designH);
@@ -696,10 +734,18 @@ void ChordShaperEditor::layout()
 {
     content.setBounds (0, 0, designW, designH);
     const bool sketch = sketchpad.isVisible();
-    if (sketch) { key.setBounds (146, 18, 66, 32); scale.setBounds (220, 18, 154, 32); sound.setBounds (644, 18, 134, 32); }
+    if (rhythmpad.isVisible())
+    {
+        genre.setBounds (146, 18, 166, 32); rhythm.setBounds (320, 18, 90, 32); drums.setBounds (418, 18, 102, 32); sound.setBounds (644, 18, 134, 32);
+    }
+    else rhythm.setBounds (190, 410, 82, 32);
+    if (rhythmpad.isVisible()) {}
+    else if (sketch) { key.setBounds (146, 18, 66, 32); scale.setBounds (220, 18, 154, 32); sound.setBounds (644, 18, 134, 32); }
     else        { key.setBounds (166, 18, 84, 32); scale.setBounds (258, 18, 154, 32); sound.setBounds (636, 18, 140, 32); }
-    detect.setBounds (420, 18, 156, 32); genre.setBounds (382, 18, 136, 32); closeSketchpad.setBounds (526, 18, 110, 32);
+    if (sketch) genre.setBounds (382, 18, 136, 32);
+    detect.setBounds (420, 18, 156, 32); closeSketchpad.setBounds (526, 18, 110, 32);
     sketchpad.setBounds (0, ui::Sketchpad::top, designW, 490);
+    rhythmpad.setBounds (0, ui::Rhythmpad::top, designW, 490);
     volume.setBounds (786, 18, 98, 32); helpButton.setBounds (896, 18, 64, 32);
 
     const int heights[] { 64, 60, 60 };
@@ -712,10 +758,10 @@ void ChordShaperEditor::layout()
     type.setBounds (108, 284, 452, 32);  voicing.setBounds (642, 284, 318, 32);
     inversion.setBounds (108, 324, 200, 32); octave.setBounds (376, 324, 184, 32);
     smooth.setBounds (642, 324, 102, 32); bass.setBounds (750, 324, 102, 32); keys.setBounds (858, 324, 102, 32);
-    strum.setBounds (108, 364, 200, 32); human.setBounds (400, 364, 160, 32); melody.setBounds (642, 364, 210, 32);
+    strum.setBounds (108, 364, 200, 32); human.setBounds (400, 364, 160, 32); melody.setBounds (642, 364, 210, 32); slotKeys.setBounds (858, 364, 102, 32);
 
-    play.setBounds (136, 410, 80, 32); sync.setBounds (224, 410, 104, 32); presets.setBounds (336, 410, 122, 32);
-    clear.setBounds (466, 410, 62, 32); openSketchpad.setBounds (536, 410, 96, 32); fromMelody.setBounds (640, 410, 150, 32); handle.setBounds (798, 410, 162, 32);
+    play.setBounds (20, 410, 64, 32); sync.setBounds (90, 410, 94, 32); presets.setBounds (278, 410, 108, 32); clear.setBounds (392, 410, 54, 32);
+    openSketchpad.setBounds (452, 410, 90, 32); openRhythmpad.setBounds (548, 410, 92, 32); fromMelody.setBounds (646, 410, 146, 32); handle.setBounds (798, 410, 86, 32); bassHandle.setBounds (888, 410, 72, 32);
     melodyPanel.setBounds (0, 58, designW, 348);
     for (int i = 0; i < slots.size(); ++i) slots[i]->setBounds (20 + i % 8 * 118, i < 8 ? 450 : 498, 114, 44);
     keyboard.setBounds (20, 552, 940, 76);
@@ -725,10 +771,8 @@ void ChordShaperEditor::Content::paint (Graphics& g)
 {
     g.setColour (ui::text);
     g.setFont (ui::font (22.0f, true));
-    g.drawText (e.sketchpad.isVisible() ? "Sketchpad" : "ChordShaper", 20, 18, 140, 32, Justification::centredLeft, false);
-    if (e.sketchpad.isVisible()) return;               // it draws the rest itself
-    g.setFont (ui::font (17.0f, true));
-    g.drawText ("Progression", 20, 410, 110, 32, Justification::centredLeft, false);
+    g.drawText (e.sketchpad.isVisible() ? "Sketchpad" : e.rhythmpad.isVisible() ? "Rhythmpad" : "ChordShaper", 20, 18, 140, 32, Justification::centredLeft, false);
+    if (e.sketchpad.isVisible() || e.rhythmpad.isVisible()) return;               // they draw the rest themselves
 
     g.setFont (ui::font (15.0f));
     g.setColour (ui::dim);
@@ -743,16 +787,24 @@ void ChordShaperEditor::Content::paint (Graphics& g)
 // The words beside a control give the same help as the control.
 String ChordShaperEditor::Content::helpAt (Point<int> p) const
 {
-    if (e.sketchpad.isVisible()) return {};
-    const std::pair<Rectangle<int>, const char*> labels[] {
+    if (e.sketchpad.isVisible() || e.rhythmpad.isVisible()) return {};
+    const std::pair<Rectangle<int>, String> labels[] {
         { { 576, 18, 60, 32 }, help::sound },
         { { 20, 68, 88, 64 }, help::padRows[0] }, { { 20, 140, 88, 60 }, help::padRows[1] }, { { 20, 208, 88, 60 }, help::padRows[2] },
         { { 20, 284, 88, 32 }, help::type },
         { { 576, 284, 66, 32 }, help::voicing },
         { { 20, 324, 88, 32 }, help::inversion }, { { 320, 324, 56, 32 }, help::octave },
-        { { 20, 364, 88, 32 }, help::strum }, { { 324, 364, 76, 32 }, help::human }, { { 576, 364, 66, 32 }, help::melody } };
+        { { 20, 364, 88, 32 }, help::strum }, { { 324, 364, 76, 32 }, help::human }, { { 576, 364, 66, 32 }, e.melody.getTooltip() } };
     for (auto& l : labels) if (l.first.contains (p)) return l.second;
     return {};
+}
+
+// These name the keys to press, which depend on the 16 slot keys button.
+void ChordShaperEditor::updateKeyHelp()
+{
+    keys.setTooltip (ui::keyHelp (help::keys, proc.keyLayout()));
+    melody.setTooltip (ui::keyHelp (help::melody, proc.keyLayout()));
+    slotKeys.setEnabled (proc.choice ("keys") != 0);
 }
 
 void ChordShaperEditor::setHelp (bool on)
@@ -766,7 +818,26 @@ void ChordShaperEditor::setHelp (bool on)
 void ChordShaperEditor::showSketchpad (bool show)
 {
     proc.showSketchpad = show;
-    if (show)
+    if (show) { proc.showRhythmpad = false; rhythmpad.setVisible (false); }
+    updateScreen();
+    sketchpad.setVisible (show);
+    layout();
+}
+
+void ChordShaperEditor::showRhythmpad (bool show)
+{
+    proc.showRhythmpad = show;
+    if (show) { proc.showSketchpad = false; sketchpad.setVisible (false); }
+    updateScreen();
+    rhythmpad.setVisible (show);
+    layout();
+}
+
+// Shows the top row that goes with the open screen.
+void ChordShaperEditor::updateScreen()
+{
+    const bool pads = proc.showRhythmpad, other = pads || proc.showSketchpad;
+    if (other)
     {
         showMelody (false);
         if (proc.listening)                              // its button is about to disappear
@@ -775,37 +846,42 @@ void ChordShaperEditor::showSketchpad (bool show)
             detect.setButtonText ("Detect key"); detect.setToggleState (false, dontSendNotification);
         }
     }
-    sketchpad.setVisible (show);
-    for (Component* c : { (Component*) &genre, (Component*) &closeSketchpad }) c->setVisible (show);
-    detect.setVisible (! show);
-    layout();
+    genre.setVisible (other); closeSketchpad.setVisible (other);
+    genre.setTooltip (pads ? help::rhythmGenre : help::genre);
+    detect.setVisible (! other);
+    key.setVisible (! pads); scale.setVisible (! pads); drums.setVisible (pads);
+    rhythm.setVisible (! proc.showSketchpad);
     content.repaint();
 }
 
 void ChordShaperEditor::showMelody (bool show)
 {
     if (show && sketchpad.isVisible()) showSketchpad (false);
+    if (show && rhythmpad.isVisible()) showRhythmpad (false);
     if (! show && proc.capturing) proc.finishCapture();
     melodyPanel.setVisible (show);
     fromMelody.setToggleState (show, dontSendNotification);
 }
 
-// A chord pad or slot dragged out of the window becomes a MIDI clip.
+// A chord pad or slot dragged out of the window becomes a MIDI clip, of the bass note alone if dragged by its Bass corner.
 bool ChordShaperEditor::shouldDropFilesWhenDraggedExternally (const DragAndDropTarget::SourceDetails& d, StringArray& files, bool& canMove)
 {
-    const auto s = d.description.toString();
+    auto s = d.description.toString();
     const auto v = s.fromFirstOccurrenceOf (":", false, false);
+    const bool bassOnly = s.startsWith ("bass");
+    if (bassOnly) s = s.substring (4);
+    const auto file = [bassOnly] (const MidiFile& midi, const theory::Chord& c) { return ui::writeMidiFile (midi, (bassOnly ? "Bass " : "") + String (theory::chordName (c))).getFullPathName(); };
     canMove = false;
     proc.stopAudition();
     if (s.startsWith ("pad:"))
     {
         const auto c = theory::Chord::unpack ((uint64_t) v.getLargeIntValue());
-        if (c.valid()) files.add (ui::writeMidiFile (proc.createMidiFile (c, 4), String (theory::chordName (c))).getFullPathName());
+        if (c.valid()) files.add (file (bassOnly ? proc.createBassMidiFile (c, 4) : proc.createMidiFile (c, 4), c));
     }
     else if (s.startsWith ("slot:") && isPositiveAndBelow (v.getIntValue(), ChordShaperProcessor::numSlots))
     {
         const auto c = proc.getSlot (v.getIntValue());
-        if (c.valid()) files.add (ui::writeMidiFile (proc.createSlotMidiFile (v.getIntValue()), String (theory::chordName (c))).getFullPathName());
+        if (c.valid()) files.add (file (bassOnly ? proc.createSlotBassMidiFile (v.getIntValue()) : proc.createSlotMidiFile (v.getIntValue()), c));
     }
     return ! files.isEmpty();
 }
@@ -857,10 +933,15 @@ void ChordShaperEditor::timerCallback()
 
     if (helpWindow.on != proc.showHelp) setHelp (proc.showHelp);     // a saved set was loaded while the window was open
     if (sketchpad.isVisible() != proc.showSketchpad) showSketchpad (proc.showSketchpad);
+    if (rhythmpad.isVisible() != proc.showRhythmpad) showRhythmpad (proc.showRhythmpad);
     if (genre.getSelectedId() != proc.genre + 1) genre.setSelectedId (proc.genre + 1, dontSendNotification);
     if (sketchpad.isVisible()) sketchpad.tick();
+    if (rhythmpad.isVisible()) rhythmpad.tick();
+    rhythm.setButtonText (proc.rhythmOn() ? "Rhythm on" : "Rhythm off");
+    drums.setToggleState (proc.practiceDrums, dontSendNotification);
     if (melodyPanel.isVisible()) melodyPanel.tick();
     detect.setEnabled (! proc.capturing);
+    updateKeyHelp();
     inversion.setEnabled (proc.choice ("smooth") == 0);
     inversion.repaint();
 
@@ -881,5 +962,6 @@ void ChordShaperEditor::timerCallback()
     play.setButtonText (proc.preview ? "Stop" : "Play");
     play.setToggleState (proc.preview, dontSendNotification);
     handle.repaint();
+    bassHandle.repaint();
     keyboard.repaint();
 }
