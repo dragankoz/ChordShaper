@@ -18,7 +18,7 @@ The charts are licensed CC BY-NC-SA 3.0 (non-commercial). They are not in this r
 
 | Genre | Tracks | Evidence |
 |---|---|---|
-| Progressive house | 1 | Fair to thin. The John Digweed and Nick Muir kind. One chart (Sasha's Xpander) and 23 Chordify readings, listed below |
+| Progressive house | 1 | Fair to thin. The John Digweed and Nick Muir kind. One chart (Sasha's Xpander) and 28 Chordify readings, listed below |
 | EDM progressive | 144 | Strong. deadmau5 is 28 of them. The rest is mainly Avicii, Mat Zo, Zedd, Alesso, Audien, Arty, Hardwell, Above & Beyond and Eric Prydz |
 | Future bass | 81 | Strong |
 | Trance | 64 | Strong |
@@ -70,12 +70,17 @@ Major-key loops are weaker than minor ones for progressive house, tech house, du
 | Tinlicker, [Nothing Without You](https://chordify.net/chords/tinlicker-feat-thomas-oliver-songs/nothing-without-you-extended-mix-chords) | `0m 5 0m 10` |
 | Tinlicker, [Vanishing](https://chordify.net/chords/tinlicker-feat-run-rivers-songs/vanishing-chords) | `0m 3 5`. Not used, see below |
 | Tinlicker & Helsloot, [Because You Move Me](https://chordify.net/chords/tinlicker-helsloot-songs/because-you-move-me-chords) | `0m 3 10 5m`, used without the first step |
+| Franky Wah, [Come Together](https://chordify.net/chords/franky-wah-come-together-motive) | `0m 8 3 10` |
+| Franky Wah, [Should Have Seen It Coming](https://chordify.net/chords/franky-wah-feat-aetho-should-have-seen-it-coming-anjunadeep) | `8 0m 10` |
+| Franky Wah, [Hide](https://chordify.net/chords/anna-yvette-spag-heddy-songs/hide-chords) (the page credits another act's Hide, but its video is Franky Wah's) | `8 10 0m` |
+| Franky Wah, [Not In Love](https://chordify.net/chords/franky-wah-not-in-love-ft-lowes-frankywahvevo) | `10 0m 10 8` |
+| Franky Wah & Cristoph, [Darkest Hour](https://chordify.net/chords/franky-wah-x-cristoph-darkest-hour-ft-diana-miro-mrdeepsense) | `0m 10 8` |
 
-Two more could not be turned into a clear loop (Guy J's Save Me, Way Out West's The Fall). The tracks stay on the home chord for long stretches and use two or three others. The clearest difference from the EDM kind is the major IV over a minor home chord (Am to D, the Dorian sound), read in 6 of the 24. Two of the major-key tracks share a relative of it, `0 7m 5` (C Gm F). Dropping to the `8` (Am to F) is the other common step.
+Two more could not be turned into a clear loop (Guy J's Save Me, Way Out West's The Fall). The tracks stay on the home chord for long stretches and use two or three others. The clearest difference from the EDM kind is the major IV over a minor home chord (Am to D, the Dorian sound), read in 6 of the 29. None of the five Franky Wah tracks has it: four use only `0m`, `10` and `8` (Am G F), and the genre already marked every move they make. Two of the major-key tracks share a relative of it, `0 7m 5` (C Gm F). Dropping to the `8` (Am to F) is the other common step.
 
 Going straight from home to `3` turned up twice. It is left unmarked because the middle of the map holds three brighter chords, and `10`, `8` and `5` were commoner.
 
-Nothing was found for DAVI or Freekwah, and only a remix for Quivver. Guy J, Way Out West, Rodriguez Jr. and Tinlicker make up most of the list.
+Nothing was found for DAVI, and only a remix for Quivver. Guy J, Way Out West, Franky Wah, Rodriguez Jr. and Tinlicker make up most of the list.
 
 **EDM progressive** (102 of 144 tracks in minor). Containing each loop: `0m 8 10` 29 tracks, `0m 10 8` 24, `0m 3 10` 19, `3 10 8` 14, `0m 8 7m` 9, `0m 3 8 10` 7, `0m 8 3 10` 6. Three loops that turned up in two tracks or fewer were removed. 79% of chords are plain triads and 5% have an added 9th, so the genre no longer forces an added 9th on every chord.
 
