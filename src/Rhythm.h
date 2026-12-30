@@ -1,4 +1,5 @@
-// The rhythms and arps behind the Rhythmpad screen: the ready-made ones, editing, and what each one plays. No JUCE.
+// The rhythms and arps behind the RhythmShaper screen: editing them, and what each one plays. No JUCE.
+// The ready-made ones are in RhythmPresets.h.
 #pragma once
 #include "Theory.h"
 #include <cstring>
@@ -61,74 +62,6 @@ inline bool operator== (const Rhythm& a, const Rhythm& b)
         && a.arp == b.arp && a.direction == b.direction && a.octaves == b.octaves && a.seed == b.seed && a.held == b.held && a.edited == b.edited;
 }
 
-//============================================================================== the ready-made ones
-// In the steps, x starts a note, - keeps it going and . is silence. Loudness is one figure per step, 1 to 9.
-struct RhythmPreset { const char *name, *chord, *bass, *loud; int steps, swing, gate; bool arp = false; int direction = arpUp, octaves = 1; };
-struct RhythmGenre { const char* name; bool halfTime; std::vector<RhythmPreset> chords, arps; };
-
-inline const std::vector<RhythmGenre>& rhythmGenres()
-{
-    static const char *const bar = "x---------------", *const half = "x-------x-------", *const bar8 = "x-------", *const bar12 = "x-----------", *const two = "x---------------x---------------";
-    static const std::vector<RhythmGenre> g {
-        { "Any genre", false, {
-            { "Four on the floor", "xxxx", "x---", "8787", 4, 0, 70 },
-            { "Syncopated", "x-.x-.x-..x-.x-.", "x---------x-----", "8558558555755755", 16, 0, 90 },
-            { "Offbeats", ".x.x.x.x", "x-x-x-x-", "", 8, 0, 80 },
-            { "Charleston", "x--x----", bar8, "85575555", 8, 0, 90 },
-            { "Tied across", "x-xx--xx--x-x---", half, "8576557655756555", 16, 0, 90 },
-            { "Steady eighths", "xxxxxxxx", bar8, "86756675", 8, 0, 70 } }, {
-            { "Simple up", "xxxxxxxx", bar8, "", 8, 0, 80, true, arpUp, 1 },
-            { "Simple down", "xxxxxxxx", bar8, "", 8, 0, 80, true, arpDown, 1 },
-            { "Up and down", "xxxxxxxxxxxxxxxx", bar, "", 16, 0, 80, true, arpUpDown, 1 },
-            { "Two-octave climb", "xxxxxxxxxxxxxxxx", bar, "", 16, 0, 80, true, arpUp, 2 },
-            { "Broken up", "x.xx.xx.x.xx.xx.", bar, "", 16, 0, 80, true, arpUpDown, 1 },
-            { "Tied steps", "x-xx-xx-x-xx-xx-", bar, "", 16, 0, 95, true, arpUp, 2 },
-            { "Scattered", "xxxxxxxxxxxxxxxx", bar, "", 16, 0, 80, true, arpRandom, 2 } } },
-        { "Progressive house", false, {
-            { "Gated pad", "xx.xxx.xxx.xxx.x", bar, "8657656765676567", 16, 0, 85 },
-            { "Anthem pulse", "x-.x-.x-.x-.x-x-", "x-.x-.x-.x-.x-x-", "9557557557557565", 16, 0, 90 },
-            { "Offbeat pluck", "..x...x...x...x.", "x---x---x---x---", "", 16, 0, 90 },
-            { "Dotted stabs", "x..x..x..x..x.x.", half, "9556556556556565", 16, 0, 75 },
-            { "Driving eighths", "x.x.x.x.x.x.x.x.", "x-x-x-x-x-x-x-x-", "6595659565956595", 16, 0, 75 },
-            { "Long lift", "x-----------x---x-----x-----x-x-", two, "55555555555566666666667777778899", 16, 0, 90 } }, {
-            { "Rolling sixteenths", "xxxxxxxxxxxxxxxx", bar, "8565756585657565", 16, 0, 80, true, arpUpDown, 2 },
-            { "Dotted climb", "x--x--x--x--x-x-", bar, "", 16, 0, 85, true, arpUp, 2 },
-            { "Rolling fall", "xxxxxxxxxxxxxxxx", bar, "8565756585657565", 16, 0, 80, true, arpDown, 2 },
-            { "Syncopated roll", "x.xx.xx.xx.xx.xx", bar, "", 16, 0, 80, true, arpUpDown, 2 },
-            { "Outside in", "x.x.x.x.x.x.x.x.", bar, "", 16, 0, 80, true, arpOutsideIn, 2 },
-            { "Slow rise", "xxxxxxxx", bar8, "", 8, 0, 95, true, arpUp, 2 },
-            { "Long climb", "xxxxxxxxxxxxxxxx", bar, "4444555566667789", 8, 0, 80, true, arpUp, 3 } } },
-        { "Tech house", false, {
-            { "Offbeat stab", "..x...x...x...x.", "x...............", "", 16, 20, 60 },
-            { "Rolling stab", "x..x..x...x..x..", "..x...x...x...x.", "9557556555755655", 16, 25, 55 },
-            { "Skippy stab", "...x..x....x..x.", "x.....x...x.....", "7776777777767779", 16, 35, 50 },
-            { "Bass answers", "x.....x.........", "..xx...x..xx..x.", "", 16, 25, 70 },
-            { "Two-bar call", "x..x......x.........x..x........", "..x...x...x...x...x...x...x..xx.", "95575555557555555555855755555555", 16, 25, 55 },
-            { "Late push", "......x-......x-", "x..x....x..x....", "", 16, 20, 70 } }, {
-            { "Skippy up", "x..x..x...x.x...", bar, "", 16, 25, 50, true, arpUp, 1 },
-            { "Offbeat down", "..x...x...x...x.", bar, "", 16, 20, 60, true, arpDown, 1 },
-            { "Bouncing", "x.xx..x.x.xx..x.", bar, "", 16, 30, 50, true, arpUpDown, 1 },
-            { "Short bursts", "xxx.....xxx...x.", bar, "", 16, 20, 45, true, arpUp, 2 },
-            { "Two-note swap", "x.x.x.x.x.x.x.x.", bar, "", 16, 20, 50, true, arpOutsideIn, 1 },
-            { "Random groove", "x..x.xx...xx.x..", bar, "", 16, 30, 50, true, arpRandom, 1 },
-            { "Late climb", "........x.xx.xxx", bar, "", 16, 20, 60, true, arpUp, 2 } } },
-        { "Dubstep", true, {
-            { "Half-time hit", "x-----......x-..", "x-------x-----..", "9555555555556555", 16, 0, 90 },
-            { "Triplet chops", "x.xx.x..x.xx", "x-----x-----", "957757557577", 12, 0, 65 },
-            { "Dub skank", "....x.......x...", "x--x--x---......", "", 16, 15, 60 },
-            { "Drop gaps", "x--x--....x-x-..x--x--......xxxx", "x--x--....x-x-..x--x--......x---", "95575555556565559557555555556789", 16, 0, 80 },
-            { "Build-up", "x...x...x...x...x.x.x.x.xxxxxxxx", "", "44444444555555556666666677778899", 16, 0, 65 },
-            { "Long swell", "x-----------------------x---x---", two, "55555555555555555555555577778888", 16, 0, 90 } }, {
-            { "Triplet up", "xxxxxxxxxxxx", bar12, "", 12, 0, 80, true, arpUp, 2 },
-            { "Triplet fall", "xxxxxxxxxxxx", bar12, "", 12, 0, 80, true, arpDown, 2 },
-            { "Half-time climb", "x---x---x-x-x-x-", bar, "", 16, 0, 90, true, arpUp, 2 },
-            { "Stutter", "xxxx....xxxx..xx", bar, "", 16, 0, 60, true, arpUpDown, 2 },
-            { "Wide jumps", "x..x..x.x..x..x.", bar, "", 16, 0, 80, true, arpOutsideIn, 3 },
-            { "Glitch", "xx.xxxx..xx.xxxx", bar, "", 16, 0, 50, true, arpRandom, 3 },
-            { "Arp build", "x.x.x.x.x.x.x.x.xxxxxxxxxxxxxxxx", two, "44444444555555556666666677778899", 16, 0, 80, true, arpUp, 3 } } } };
-    return g;
-}
-
 inline Rhythm heldRhythm()
 {
     Rhythm r;
@@ -136,24 +69,6 @@ inline Rhythm heldRhythm()
     r.hits[chordLane][0] = r.hits[bassLane][0] = 16;
     r.loud.fill (75);
     r.tidy();
-    return r;
-}
-inline Rhythm makeRhythm (const RhythmPreset& p)
-{
-    Rhythm r;
-    r.setName (p.name);
-    r.steps = p.steps; r.bars = (int) std::strlen (p.chord) / p.steps;
-    r.swing = p.swing; r.gate = p.gate; r.arp = p.arp; r.direction = p.direction; r.octaves = p.octaves;
-    const char* rows[] { p.chord, p.bass };
-    for (int lane = 0; lane < numLanes; ++lane)
-        for (int i = 0, start = -1; rows[lane][i] != 0; ++i)
-        {
-            if (rows[lane][i] == 'x') start = i;
-            if (rows[lane][i] == '.') start = -1;
-            if (start >= 0) ++r.hits[(size_t) lane][(size_t) start];
-        }
-    r.loud.fill (78);
-    for (int i = 0; p.loud[i] != 0; ++i) r.loud[(size_t) i] = (uint8_t) ((p.loud[i] - '0') * 100 / 9);
     return r;
 }
 
@@ -310,17 +225,6 @@ struct RhythmEvent
     float loud;
     int note;                                                 // an arp's note, or -1 for everything in the lane
 };
-// Which of the example lists suits one of theory::genres().
-inline int rhythmGenreFor (const std::string& genre)
-{
-    static const std::pair<const char*, int> closest[] {
-        { "Progressive house", 1 }, { "EDM progressive", 1 }, { "Melodic techno", 1 }, { "Trance", 1 }, { "Psytrance", 1 }, { "Hardstyle", 1 }, { "Synthwave", 1 }, { "Future bass", 1 },
-        { "Tech house", 2 }, { "House", 2 }, { "Deep house", 2 }, { "Techno", 2 }, { "Dub techno", 2 }, { "UK garage", 2 },
-        { "Dubstep", 3 }, { "Melodic dubstep", 3 }, { "Trap, drill", 3 } };
-    for (auto& n : closest) if (genre == n.first) return n.second;
-    return 0;
-}
-
 // Everything one chord plays, in order. phase is how far into the rhythm the chord starts, length how long it lasts, both in beats.
 // Returns how many arp notes have gone by, counting from arpCount.
 inline int rhythmEvents (const Rhythm& r, double phase, double length, int beatsPerBar, const Notes& chord, int arpCount, std::vector<RhythmEvent>& out)

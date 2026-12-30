@@ -371,7 +371,8 @@ void Slot::itemDropped (const SourceDetails& d)
     const auto s = d.description.toString();
     const auto v = s.fromFirstOccurrenceOf (":", false, false);
     if (s.startsWith ("pad:")) proc.setSlot (index, theory::Chord::unpack ((uint64_t) v.getLargeIntValue()));
-    else if (s.startsWith ("slot:") && isPositiveAndBelow (v.getIntValue(), ChordShaperProcessor::numSlots)) 
+    else if (s == "rhythm") { if (onRhythm != nullptr) onRhythm(); }
+    else if (s.startsWith ("slot:") && isPositiveAndBelow (v.getIntValue(), ChordShaperProcessor::numSlots))
     {
         proc.swapSlots (v.getIntValue(), index);
         if (onHighlight != nullptr) onHighlight();                  // the mark goes with the chord

@@ -109,7 +109,11 @@ struct Slot : juce::Component, juce::DragAndDropTarget, HelpArea
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
-    bool isInterestedInDragSource (const SourceDetails& d) override { return ! d.description.toString().startsWith ("bass"); }
+    bool isInterestedInDragSource (const SourceDetails& d) override 
+    {
+        const auto s = d.description.toString();
+        return ! s.startsWith ("bass") && (s != "rhythm" || (onRhythm != nullptr && proc.getSlot (index).valid()));
+    }
     void itemDragEnter (const SourceDetails&) override { over = true; repaint(); }
     void itemDragExit (const SourceDetails&) override { over = false; repaint(); }
     void itemDropped (const SourceDetails&) override;
@@ -125,6 +129,7 @@ struct Slot : juce::Component, juce::DragAndDropTarget, HelpArea
     ChordShaperProcessor& proc; const int index; const bool compact; bool over = false, pressed = false, selected = false, bassOnly = false;
     std::function<void()> onSelect;                                // Sketchpad and Rhythmpad: a click opens the chord instead of only playing it
     std::function<void()> onHighlight;                             // the main screen: a click also marks the slot, for the Delete key
+    std::function<void()> onRhythm;                                // Rhythmpad: a rhythm from the list was dropped here
     const char *openHelp = help::sketchSlot, *emptyHelp = help::sketchEmpty;
 };
 
@@ -268,7 +273,7 @@ private:
 };
 
 // Rhythmpad: pick, make up or draw the rhythm or arp the chords are played with. In the same place as Sketchpad.
-struct Rhythmpad : juce::Component, HelpArea
+struct Rhythmpad : juce::Component, HelpArea, private juce::ScrollBar::Listener
 {
     static constexpr int top = 58, gridX = 306, gridW = 654;       // positions inside count from the window's top
     explicit Rhythmpad (ChordShaperProcessor&);
@@ -280,6 +285,7 @@ struct Rhythmpad : juce::Component, HelpArea
     void mouseUp (const juce::MouseEvent&) override;
     void mouseMove (const juce::MouseEvent&) override;
     void mouseExit (const juce::MouseEvent&) override { hover = -1; repaint(); }
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void visibilityChanged() override;
     void tick();                                                   // 30 times a second while it is open
 
@@ -290,14 +296,22 @@ struct Rhythmpad : juce::Component, HelpArea
     void removeSelected();                                         // the Delete key
     void setScope (bool onlyThisChord);
     void setMode (bool arp);
-    void pick (int row);
+    void pick (int row);                                           // on the shared rhythm or the chord's own, whichever is open
+    void assign (int slot, const theory::Rhythm&);                 // gives one chord its own
     void random();
     void undo();
     void clearAll();
     juce::Rectangle<int> laneArea (int lane) const;                // where each row of steps is, without this component's offset
     juce::Rectangle<int> loudArea() const { return { gridX, 333, gridW, 44 }; }
-    juce::Rectangle<int> listArea (int row) const { return { 14, 188 + row * 36, 178, 33 }; }
-    std::vector<theory::Rhythm> examples() const;                  // the list on the left
+    // The list on the left: the rhythms Random made, then Held, then the genre's examples
+    struct Row { theory::Rhythm rhythm; int random = -1; bool locked = false; };
+    std::vector<Row> rows() const;
+    static juce::Rectangle<int> listSpace() { return { 14, 190, 178, 249 }; }
+    juce::Rectangle<int> listArea (int row) const { return { 14, 190 + row * 36 - scroll, 178, 33 }; }
+    juce::Rectangle<int> lockArea (int row) const { return listArea (row).removeFromRight (30); }
+    int rowAt (juce::Point<int>) const;                            // or -1
+    void scrollTo (int pixels);
+    int scroll = 0;
 
     ChordShaperProcessor& proc;
     int slot = 0;                                                  // the chord it shows and plays
@@ -305,6 +319,7 @@ struct Rhythmpad : juce::Component, HelpArea
     Choice mode, scope, sizes, bars, direction, octaves;
     juce::TextButton dice { "Random" }, shared { "Use shared" }, left, right, undoButton { "Undo" }, play { "Play" }, sync { "Follow Live" }, clear { "Clear rhythm" };
     juce::Slider swing, gate;
+    juce::ScrollBar listBar { true };
     juce::OwnedArray<Slot> slots;
     DragHandle handle, bassHandle;
 
@@ -314,6 +329,8 @@ private:
     template <typename Edit> void change (Edit&& edit, bool undoable = true) { auto r = viewed(); if (undoable) keep(); edit (r); proc.setRhythm (target(), r); refresh(); }
     void refresh();                                                // puts the controls where the rhythm says
     void hear (bool wholeBar);
+    void showCurrent();                                            // scrolls the list to the rhythm in use
+    void scrollBarMoved (juce::ScrollBar*, double start) override { scrollTo (juce::roundToInt (start)); }
     void setLoud (juce::Point<int>);
     int stepAt (int x) const { const int n = viewed().total(); return juce::jlimit (0, n - 1, (x - gridX) * n / gridW); }
 
@@ -321,7 +338,8 @@ private:
     std::vector<Snapshot> past;
     std::mt19937 rng { std::random_device {}() };
     theory::Rhythm before, last;                                   // as it was when the drag began, and when last drawn
-    int dragLane = -1, dragStart = 0, hover = -1, step = -1;
+    int dragLane = -1, dragStart = 0, hover = -1, step = -1, pressedRow = -1, listGenre = -1;
+    theory::Rhythm carried;                                        // the one being dragged out of the list
     bool onNote = false, moved = false, dragLoud = false, hearing = false;
     double hearUntil = 0;
     juce::String lastState;

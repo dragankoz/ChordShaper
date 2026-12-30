@@ -2,7 +2,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Harmonise.h"
 #include "Sketch.h"
-#include "Rhythm.h"
+#include "RhythmPresets.h"
 #include "Drums.h"
 
 // Keyboard zones, using Ableton's note names (C3 = 60).
@@ -101,6 +101,15 @@ public:
     theory::Rhythm rhythmPlaying (int slot) const { return rhythmOn() ? getRhythm (slot) : theory::heldRhythm(); }
     void setRhythm (int slot, const theory::Rhythm&);                       // for allSlots, the shared one
     void useSharedRhythm (int slot);
+    // The rhythms Random has made, newest first, apart for chords and arps. They are numbered on and on, and the oldest one
+    // that isn't locked makes room for a new one. A chord keeps its own copy, so it never loses a rhythm that way.
+    static constexpr int maxRandoms = 8;
+    struct RandomRhythm { theory::Rhythm rhythm; bool locked = false; };
+    std::vector<RandomRhythm> getRandoms (bool arp) const { const juce::ScopedLock l (randomLock); return randoms[arp ? 1 : 0]; }
+    bool canAddRandom (bool arp) const;                                     // not while all of them are locked
+    void addRandom (theory::Rhythm&);                                       // also gives it its name
+    void lockRandom (bool arp, int index, bool locked);
+    std::atomic<int> randomVersion { 0 };
     double rhythmPhase (int slot) const;                                    // how many beats into its rhythm a slot's chord starts
     theory::SlotNotes slotNotes (int slot) const;
     void auditionSlot (int slot, bool withRhythm);                          // until stopAudition
@@ -173,6 +182,9 @@ private:
     std::array<theory::Rhythm, numSlots> ownRhythms;           // both guarded by rhythmLock
     std::array<std::atomic<bool>, numSlots> ownRhythm {};
     std::atomic<int> rhythmVersion { 0 };
+    juce::CriticalSection randomLock;                          // never taken by the audio thread
+    std::array<std::vector<RandomRhythm>, 2> randoms;          // chords, arps
+    std::array<int, 2> randomCount {};
     int rhythmSeen = 0; bool rhythmWasOn = true;
     std::array<Player, numPlayers> players;
     double beatsPerSample = 0, hostPhase = 0, expectedHost = 0;

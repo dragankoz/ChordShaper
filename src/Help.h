@@ -96,12 +96,15 @@ inline const char* const drums     = "Practice drums\nA simple beat to hear your
 inline const char* const modes[] {
     "Chords\nEvery step plays the whole chord.",
     "Arp\nEvery step plays one note of the chord, in the direction you choose. Your rhythm stays the same." };
-inline const char* const dice      = "Random\nMakes up a new rhythm on the current step size. In Arp it also picks a direction and octaves. Click it again for another.";
-inline const char* const example   = "\nClick to use this rhythm. You can change it afterwards.";
+inline const char* const dice      = "Random\nMakes up a new rhythm on the current step size. In Arp it also picks a direction and octaves. Each one is numbered and goes at the start of the list. The list keeps the last 8, and the oldest one that isn't locked drops off.";
+inline const char* const example   = "\nClick to use this rhythm, or drag it onto one chord below. You can change it afterwards.";
+inline const char* const madeRandom = "\nMade by Random. Click to use it, or drag it onto one chord below. A chord keeps its rhythm even after it drops off this list.";
+inline const char* const lock      = "Lock\nKeeps this rhythm in the list. Without a lock, it drops off as newer ones are made.";
+inline const char* const unlock    = "Unlock\nLets this rhythm drop off the list when it's the oldest and there are 8. If all 8 are locked, unlock one to make another.";
 inline const char* const heldExample = "Held\nPlays each chord once and holds it, as if there were no rhythm.";
 inline const char* const scopes[] {
-    "All chords\nYou're changing the rhythm shared by every chord, except those that have their own.",
-    "Only this chord\nGives the selected chord its own rhythm. Its slot then shows a dot." };
+    "All chords\nThe rhythm you pick or draw plays on every chord, except those that have their own. To change one chord alone, click its slot, then click Only beside this.",
+    "Only this chord\nThe rhythm you pick or draw plays on the selected chord alone. Its slot then shows a dot. You can also drag a rhythm from the list onto a slot." };
 inline const char* const useShared = "Use shared\nRemoves this chord's own rhythm, so it plays the shared one again.";
 inline const char* const stepSize  = "Step size\nHow long each step is, from half a bar to a sixteenth. Triplet fits three steps into every beat. Notes move to the nearest new step.";
 inline const char* const patternBars = "Length\nHow long the rhythm is before it repeats. The second bar starts as a copy of the first.";
@@ -121,7 +124,7 @@ inline const char* const gate      = "Note length\nShorter makes the notes chopp
 inline const char* const nudge     = "Nudge\nMoves the whole rhythm one step earlier or later.";
 inline const char* const undo      = "Undo\nTakes back your last change to a rhythm.";
 inline const char* const clearRhythm = "Clear rhythm\nGoes back to held chords, and removes the rhythms of single chords too. Undo brings them back.";
-inline const char* const rhythmSlot = "Progression slot\nClick it to hear this chord with its rhythm, and to give it one of its own. Delete then removes it. - and + change its length. Drag it to another slot to swap them.";
+inline const char* const rhythmSlot = "Progression slot\nClick it to hear this chord with its rhythm. To give it one of its own, click Only at the top left, or drag a rhythm from the list onto it. Delete then removes it. - and + change its length. Drag it to another slot to swap them.";
 inline const char* const rhythmEmpty = "Empty slot\nAdd chords in ChordShaper or ProgressionShaper.";
 
 // Keyboard

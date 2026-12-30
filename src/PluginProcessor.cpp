@@ -156,6 +156,40 @@ void ChordShaperProcessor::useSharedRhythm (int slot)
     slotsChanged();
 }
 
+bool ChordShaperProcessor::canAddRandom (bool arp) const
+{
+    const ScopedLock l (randomLock);
+    const auto& list = randoms[arp ? 1 : 0];
+    return (int) list.size() < maxRandoms || std::any_of (list.begin(), list.end(), [] (auto& r) { return ! r.locked; });
+}
+
+void ChordShaperProcessor::addRandom (theory::Rhythm& r)
+{
+    if (! canAddRandom (r.arp)) return;
+    {
+        const ScopedLock l (randomLock);
+        auto& list = randoms[r.arp ? 1 : 0];
+        r.setName ("Random " + std::to_string (++randomCount[r.arp ? 1 : 0]));
+        for (int i = (int) list.size(); --i >= 0 && (int) list.size() >= maxRandoms;)
+            if (! list[(size_t) i].locked) list.erase (list.begin() + i);
+        list.insert (list.begin(), { r, false });
+    }
+    ++randomVersion;
+    slotsChanged();
+}
+
+void ChordShaperProcessor::lockRandom (bool arp, int index, bool locked)
+{
+    {
+        const ScopedLock l (randomLock);
+        auto& list = randoms[arp ? 1 : 0];
+        if (! isPositiveAndBelow (index, (int) list.size())) return;
+        list[(size_t) index].locked = locked;
+    }
+    ++randomVersion;
+    slotsChanged();
+}
+
 // The shared rhythm runs on from chord to chord. A slot's own one starts with its chord.
 double ChordShaperProcessor::rhythmPhase (int slot) const
 {
@@ -739,7 +773,7 @@ void ChordShaperProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&
     const bool playDrums = run && useInternal && practiceDrums && showRhythmpad;
     if (playDrums)
         for (auto k = (juce::int64) std::ceil (pos * 2 - 1.02 * perSample); k * 0.5 < pos + (num - 0.51) * perSample; ++k)   // every half beat
-            drums.beat ((int) (k % 8), theory::rhythmGenres()[(size_t) theory::rhythmGenreFor (theory::genres()[(size_t) genre.load()].name)].halfTime,
+            drums.beat ((int) (k % 8), theory::rhythmGenres()[(size_t) theory::rhythmGenreFor (theory::genres()[(size_t) genre.load()].name)].beat,
                         jlimit (0, num - 1, roundToInt ((k * 0.5 - pos) / perSample)));
 
     int nextSeq = std::numeric_limits<int>::max(), nextIndex = 0;
@@ -967,6 +1001,14 @@ void ChordShaperProcessor::getStateInformation (MemoryBlock& dest)
     StringArray rhythms { "all=" + writeRhythm (getRhythm (allSlots)) };
     for (int i = 0; i < numSlots; ++i) if (hasOwnRhythm (i)) rhythms.add (String (i) + "=" + writeRhythm (getRhythm (i)));
     state.setProperty ("rhythms", rhythms.joinIntoString (";"), nullptr);
+    StringArray made;
+    {
+        const ScopedLock l (randomLock);
+        for (int arp = 0; arp < 2; ++arp)
+            for (auto& r : randoms[(size_t) arp]) made.add (String (arp ? "arp" : "chords") + (r.locked ? " locked=" : "=") + writeRhythm (r.rhythm));
+        state.setProperty ("randomCounts", String (randomCount[0]) + "," + String (randomCount[1]), nullptr);
+    }
+    state.setProperty ("randoms", made.joinIntoString (";"), nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, dest);
 }
 
@@ -1006,6 +1048,19 @@ void ChordShaperProcessor::setStateInformation (const void* data, int size)
         for (size_t i = 0; i < numSlots; ++i) ownRhythm[i] = has[i];
     }
     ++rhythmVersion;
+    {
+        const ScopedLock l (randomLock);
+        const auto counts = StringArray::fromTokens (state["randomCounts"].toString(), ",", "");
+        for (int arp = 0; arp < 2; ++arp) { randoms[(size_t) arp].clear(); randomCount[(size_t) arp] = jmax (0, counts[arp].getIntValue()); }
+        for (auto& entry : StringArray::fromTokens (state["randoms"].toString(), ";", ""))
+        {
+            theory::Rhythm r;
+            if (! readRhythm (entry.fromFirstOccurrenceOf ("=", false, false), r)) continue;
+            auto& list = randoms[r.arp ? 1 : 0];
+            if ((int) list.size() < maxRandoms) list.push_back ({ r, entry.upToFirstOccurrenceOf ("=", false, false).endsWith ("locked") });
+        }
+    }
+    ++randomVersion;
     theory::Melody m;
     m.beatsPerBar = jlimit (1, 16, (int) state.getProperty ("melodyBar", 4));
     for (auto& n : StringArray::fromTokens (state["melody"].toString(), ",", ""))

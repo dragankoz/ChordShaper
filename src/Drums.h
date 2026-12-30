@@ -1,6 +1,7 @@
 // The practice beat on the Rhythmpad screen: a kick, a clap and a hat, only heard here and never sent as MIDI.
 #pragma once
 #include <juce_audio_basics/juce_audio_basics.h>
+#include "RhythmPresets.h"
 
 class Drums
 {
@@ -8,11 +9,11 @@ public:
     void prepare (double sr) { rate = sr; age.fill (gone); hits = 0; }
 
     // One of the eight half beats of a bar, t samples into this block.
-    void beat (int half, bool halfTime, int t)
+    void beat (int half, theory::Beat style, int t)
     {
-        if (halfTime ? half == 0 || half == 5 : half % 2 == 0) add (kick, t);
-        if (halfTime ? half == 4 : half == 2 || half == 6)     add (clap, t);
-        if (halfTime || half % 2 == 1)                         add (hat, t);
+        if (style != theory::fourBeat ? half == 0 || half == 5 : half % 2 == 0) add (kick, t);
+        if (style == theory::halfBeat ? half == 4 : half == 2 || half == 6)     add (clap, t);
+        if (style != theory::fourBeat || half % 2 == 1)                         add (hat, t);
     }
 
     void render (juce::AudioBuffer<float>& b)

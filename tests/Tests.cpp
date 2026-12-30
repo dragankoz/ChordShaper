@@ -36,18 +36,18 @@ static void rhythmTests()
     for (auto& g : rhythmGenres())
         for (auto* list : { &g.chords, &g.arps })
         {
-            CHECK ((int) list->size() == (list == &g.arps ? 7 : 6));
+            CHECK ((int) list->size() >= (list == &g.arps ? 5 : 6) && list->size() < 20); std::set<std::string> here;
             for (auto& p : *list)
             {
                 const auto x = makeRhythm (p); auto tidy = x; tidy.tidy(); const auto loud = std::strlen (p.loud), bass = std::strlen (p.bass);
                 CHECK (x == tidy && x.arp == (list == &g.arps) && (x.bars == 1 || x.bars == 2) && x.total() == (int) std::strlen (p.chord));
                 CHECK ((loud == 0 || (int) loud == x.total()) && (bass == 0 || (int) bass == x.total())); expect (row (x, chordLane), p.chord);
-                names.insert (g.name + std::string (p.name)); all.push_back (x);
+                CHECK (here.insert (p.name).second); names.insert (g.name + std::string (p.name)); all.push_back (x);
             }
         }
-    CHECK (names.size() == 52);
+    CHECK (names.size() > 280); for (auto& g : genres()) if (g.electronic) CHECK (rhythmGenreFor (g.name) > 0 && g.name == std::string (rhythmGenres()[(size_t) rhythmGenreFor (g.name)].name));
     for (auto& g : genres()) { const int n = rhythmGenreFor (g.name); CHECK (n >= 0 && n < (int) rhythmGenres().size()); }
-    CHECK (rhythmGenreFor ("Dubstep") == 3 && rhythmGenreFor ("Tech house") == 2 && rhythmGenreFor ("Progressive house") == 1);
+    CHECK (rhythmGenreFor ("Pop") == 0 && rhythmGenreFor ("Trap, drill") == rhythmGenreFor ("Dubstep"));
 
     {   // editing
         Rhythm x; x.steps = 8; x.loud.fill (80); x.tidy(); addNote (x, chordLane, 0); addNote (x, chordLane, 2); addNote (x, chordLane, 5); tieTo (x, chordLane, 5, 7);
@@ -114,6 +114,25 @@ static void rhythmTests()
     }
     std::cout << all.size() << " rhythms, " << compared << " notes compared with their clips\n";
     CHECK (bassSame > 40 && bassHeld > 0); std::cout << bassSame << " bass clips match, " << bassHeld << " with a long note\n";
+
+    {   // the rhythms Random made: 8 of each, numbered on and on, and locked ones stay
+        ChordShaperProcessor p; p.loadProgression (0); std::mt19937 rng (2); auto like = heldRhythm(), arp = like; arp.held = false; arp.arp = true;
+        const auto list = [] (ChordShaperProcessor& x, bool a) { std::string t; for (auto& r : x.getRandoms (a)) t += std::string (r.rhythm.name).substr (7) + (r.locked ? "* " : " "); return t; };
+        const auto add = [&] (const Rhythm& l) { auto r = randomRhythm (l, rng); p.addRandom (r); return r; };
+        for (int i = 0; i < 3; ++i) add (like);
+        expect (list (p, false), "3 2 1 "); expect (list (p, true), ""); add (arp); expect (list (p, true), "1 ");
+        const auto first = p.getRandoms (false).back().rhythm; p.setRhythm (1, first);
+        for (int i = 0; i < 6; ++i) add (like);
+        expect (list (p, false), "9 8 7 6 5 4 3 2 "); CHECK (p.getRhythm (1) == first && p.hasOwnRhythm (1));      // the chord keeps the one that dropped off
+        p.lockRandom (false, 7, true); p.lockRandom (false, 5, true); add (like); add (like); expect (list (p, false), "11 10 9 8 7 6 4* 2* ");
+        for (int i = 0; i < 8; ++i) p.lockRandom (false, i, true);
+        CHECK (! p.canAddRandom (false) && p.canAddRandom (true)); add (like); expect (list (p, false), "11* 10* 9* 8* 7* 6* 4* 2* ");
+        p.lockRandom (false, 3, false); CHECK (p.canAddRandom (false));
+        juce::MemoryBlock mb; p.getStateInformation (mb); ChordShaperProcessor q; q.setStateInformation (mb.getData(), (int) mb.getSize());
+        expect (list (q, false), list (p, false)); expect (list (q, true), "1 "); CHECK (q.getRhythm (1) == first);
+        for (size_t i = 0; i < 8; ++i) CHECK (q.getRandoms (false)[i].rhythm == p.getRandoms (false)[i].rhythm);
+        auto r = randomRhythm (like, rng); q.addRandom (r); expect (list (q, false), "12 11* 10* 9* 7* 6* 4* 2* ");
+    }
 
     {   // slot keys, on their own and in time with Live
         ChordShaperProcessor p; Host h; p.setPlayHead (&h); p.setChoice ("human", 0); p.setChoice ("sync", 0); p.prepareToPlay (44100, 100); p.loadProgression (0);
@@ -787,6 +806,26 @@ int main (int argc, char** argv)
         CHECK (onOff != nullptr && onOff->isVisible()); ce->showSketchpad (false); ce->showRhythmpad (false);
         CHECK (onOff != nullptr && onOff->isVisible() && ! p.showRhythmpad); if (onOff != nullptr) { onOff->setToggleState (false, juce::sendNotificationSync); CHECK (! p.rhythmOn()); ce->refreshNow(); CHECK (onOff->getButtonText() == "Rhythm off"); onOff->setToggleState (true, juce::sendNotificationSync); CHECK (p.rhythmOn()); }
 
+        {   // Random goes at the start of the list, its lock can be clicked, and a rhythm can be given to one chord
+            ce->showRhythmpad (true); pad.select (0); pad.setMode (false); pad.random(); expect (pad.viewed().name, "Random 1"); pad.random(); pad.random();
+            auto list = pad.rows(); CHECK (list.size() > 10 && list[3].rhythm.held && list[4].random < 0); expect (list[0].rhythm.name, "Random 3"); expect (list[2].rhythm.name, "Random 1");
+            mouse (pad.lockArea (2).getCentre(), pad.lockArea (2).getCentre()); CHECK (pad.rows()[2].locked && std::string (pad.viewed().name) == "Random 3");
+            mouse (pad.listArea (1).getCentre(), pad.listArea (1).getCentre()); expect (pad.viewed().name, "Random 2"); CHECK (! p.hasOwnRhythm (0));
+            pad.assign (3, list[2].rhythm); CHECK (pad.one && pad.slot == 3 && p.hasOwnRhythm (3) && p.getRhythm (3) == list[2].rhythm); expect (p.getRhythm (0).name, "Random 2");
+            pad.undo(); CHECK (! p.hasOwnRhythm (3)); pad.assign (9, list[2].rhythm); CHECK (! p.hasOwnRhythm (9));
+            for (int i = 0; i < 9; ++i) pad.random();
+            expect (pad.rows()[7].rhythm.name, "Random 1"); expect (pad.rows()[0].rhythm.name, "Random 12");
+            pad.setMode (true); expect (pad.viewed().name, "Random 12 as arp"); pad.random(); expect (pad.viewed().name, "Random 1"); pad.setMode (false); expect (pad.viewed().name, "Random 1 as chords");
+            for (int i = 0; i < 8; ++i) p.lockRandom (false, i, true);
+            pad.tick(); CHECK (! pad.dice.isEnabled()); pad.random(); expect (pad.viewed().name, "Random 1 as chords");
+            pad.scrollTo (10000); const int last = (int) pad.rows().size() - 1; CHECK (pad.scroll > 0 && pad.listSpace().contains (pad.listArea (last)));
+            mouse (pad.listArea (last).getCentre(), pad.listArea (last).getCentre()); expect (pad.viewed().name, pad.rows()[(size_t) last].rhythm.name);
+            pad.scrollTo (0); for (int i = 0; i < 8; ++i) p.lockRandom (false, i, false); ce->refreshNow();
+            const theory::Rhythm four = makeRhythm (rhythmGenres()[0].chords[0]); juce::Component source; juce::DragAndDropTarget::SourceDetails d ("rhythm", &source, {});
+            CHECK (pad.slots[1]->isInterestedInDragSource (d) && ! pad.slots[12]->isInterestedInDragSource (d)); for (auto* c : ce->getContent().getChildren()) if (auto* s = dynamic_cast<ui::Slot*> (c)) CHECK (! s->isInterestedInDragSource (d));
+            pad.assign (1, four); pad.select (1); CHECK (pad.one); pad.clearAll();
+        }
+
         // Anything at all on the screen leaves a rhythm that can be played, and draws
         ce->showRhythmpad (true); std::mt19937 rng (11);
         for (int i = 0; i < 1500; ++i)
@@ -874,7 +913,7 @@ int main (int argc, char** argv)
         {
             const juce::StringArray more (argv + 3, argc - 3); p.preview = false; m0.clear(); p.processBlock (buf, m0); p.setChoice ("type", 3); p.setChoice ("key", 0); p.setChoice ("scale", 1); p.setChoice ("smooth", 1); p.loadProgression (0);
             p.genre = genreNamed (more[0].toStdString()); ce->showRhythmpad (true); auto& pad = ce->getRhythmpad(); ce->refreshNow(); pad.setMode (more.contains ("arp"));
-            if (more.contains ("own")) { pad.pick (2); pad.select (1); pad.setScope (true); } pad.pick (more[1].getIntValue()); if (more.contains ("off")) p.setChoice ("rhythm", 0); if (more.contains ("none")) for (int i = 0; i < 16; ++i) p.setSlot (i, {});
+            if (more.contains ("own")) { pad.pick (2); pad.select (1); pad.setScope (true); } for (int i = 0; i < 10 && more.contains ("random"); ++i) { pad.random(); if (i == 4 || i == 8) p.lockRandom (more.contains ("arp"), 0, true); } pad.pick (more[1].getIntValue()); if (more.contains ("off")) p.setChoice ("rhythm", 0); if (more.contains ("none")) for (int i = 0; i < 16; ++i) p.setSlot (i, {});
             p.stopAudition(); p.preview = true; for (int i = 0; i < 60; ++i) { m0.clear(); p.processBlock (buf, m0); }
         }
         ce->refreshNow();

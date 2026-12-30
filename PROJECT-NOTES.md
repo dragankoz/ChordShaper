@@ -76,7 +76,8 @@ On the plugin's keyboard, keys you press are coral and the notes being played ar
 | `src/PluginProcessor.*` | MIDI, timing, melody capture, saving, MIDI export |
 | `src/PluginEditor.*` | The interface |
 | `src/Sketchpad.cpp` | The ProgressionShaper screen (declared in `PluginEditor.h`) |
-| `src/Rhythm.h` | Rhythms and arps: the examples, editing, and the notes each one plays. No JUCE. Playback and MIDI export both use `rhythmEvents`, so they match. |
+| `src/Rhythm.h` | Rhythms and arps: Random, editing, and the notes each one plays. No JUCE. Playback and MIDI export both use `rhythmEvents`, so they match. |
+| `src/RhythmPresets.h` | The example rhythms and arps for each genre. Written from general knowledge of the styles, not copied from tracks. No JUCE. |
 | `src/Rhythmpad.cpp` | The RhythmShaper screen (declared in `PluginEditor.h`) |
 | `src/Drums.h` | The practice drums, which are only heard and never sent as MIDI |
 | `src/Help.h` | The wording of the popup help. Shown while the Help button is on. |

@@ -2,7 +2,7 @@
 
 using namespace juce;
 
-// The Rhythmpad screen. The example rhythms, and what each one plays, are in Rhythm.h.
+// The Rhythmpad screen. The example rhythms, and what each one plays, are in RhythmPresets.h and Rhythm.h.
 namespace ui
 {
 static constexpr int stepSizes[] { 2, 4, 8, 16, 12 };
@@ -48,12 +48,16 @@ Rhythmpad::Rhythmpad (ChordShaperProcessor& p)
     slider (swing, help::swing, 0, [this] { change ([this] (auto& x) { x.swing = (int) swing.getValue(); x.edited = true; }, false); });
     slider (gate, help::gate, 10, [this] { change ([this] (auto& x) { x.gate = (int) gate.getValue(); x.held = x.held && x.gate == 100; x.edited = true; }, false); });
 
+    addAndMakeVisible (listBar);
+    listBar.setSingleStepSize (36);
+    listBar.addListener (this);
     addAndMakeVisible (handle);
     addAndMakeVisible (bassHandle);
     for (int i = 0; i < proc.numSlots; ++i)
     {
         auto* s = slots.add (new Slot (proc, i, true));
         s->onSelect = [this, i] { select (i); };
+        s->onRhythm = [this, i] { assign (i, carried); };
         s->openHelp = help::rhythmSlot; s->emptyHelp = help::rhythmEmpty;
         addAndMakeVisible (s);
     }
@@ -63,8 +67,8 @@ Rhythmpad::Rhythmpad (ChordShaperProcessor& p)
 void Rhythmpad::resized()
 {
     const auto place = [] (Component& c, int x, int y, int w, int h) { c.setBounds (x, y - top, w, h); };
-    place (mode, 14, 112, 178, 32);      place (dice, 14, 150, 178, 32);
-    place (scope, 220, 70, 200, 32);     place (shared, 428, 70, 88, 32);
+    place (scope, 14, 82, 178, 32);      place (mode, 14, 116, 178, 32);  place (dice, 14, 152, 178, 32);
+    place (listBar, 194, 190, 7, 249);   place (shared, 428, 70, 88, 32);
     place (sizes, 524, 70, 294, 32);     place (bars, 826, 70, 134, 32);
     place (direction, gridX, 110, 460, 32); place (octaves, 846, 110, 114, 32);
     place (swing, 262, 396, 130, 32);    place (gate, 530, 396, 130, 32);
@@ -94,14 +98,46 @@ Rectangle<int> Rhythmpad::laneArea (int lane) const
     return lane == theory::chordLane ? Rectangle<int> (gridX, 134, gridW, 147) : Rectangle<int> (gridX, 285, gridW, 37);
 }
 
-std::vector<theory::Rhythm> Rhythmpad::examples() const
+std::vector<Rhythmpad::Row> Rhythmpad::rows() const
 {
     const auto& g = theory::rhythmGenres()[(size_t) theory::rhythmGenreFor (theory::genres()[(size_t) proc.genre.load()].name)];
-    std::vector<theory::Rhythm> v;
+    std::vector<Row> v;
     const bool arp = viewed().arp;
-    if (! arp) v.push_back (theory::heldRhythm());
-    for (auto& p : arp ? g.arps : g.chords) v.push_back (theory::makeRhythm (p));
+    for (auto& r : proc.getRandoms (arp)) v.push_back ({ r.rhythm, (int) v.size(), r.locked });
+    if (! arp) v.push_back ({ theory::heldRhythm() });
+    for (auto& p : arp ? g.arps : g.chords) v.push_back ({ theory::makeRhythm (p) });
     return v;
+}
+int Rhythmpad::rowAt (Point<int> p) const
+{
+    if (! listSpace().contains (p)) return -1;
+    const int row = (p.y - listSpace().getY() + scroll) / 36;
+    return listArea (row).contains (p) && row < (int) rows().size() ? row : -1;
+}
+void Rhythmpad::scrollTo (int pixels)
+{
+    const int height = (int) rows().size() * 36 - 3, shown = listSpace().getHeight();
+    scroll = jlimit (0, jmax (0, height - shown), pixels);
+    listBar.setRangeLimits (0, jmax (height, shown), dontSendNotification);
+    listBar.setCurrentRange (scroll, shown, dontSendNotification);
+    repaint (listSpace().translated (0, -top));
+}
+void Rhythmpad::showCurrent()
+{
+    const auto list = rows();
+    const String name (viewed().name);
+    for (int i = 0; i < (int) list.size(); ++i)
+        if (name == list[(size_t) i].rhythm.name)
+        {
+            const auto area = listArea (i), space = listSpace();
+            if (area.getY() < space.getY()) scrollTo (i * 36);
+            if (area.getBottom() > space.getBottom()) scrollTo (i * 36 + 33 - space.getHeight());
+            return;
+        }
+}
+void Rhythmpad::mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w)
+{
+    if (e.getPosition().x < 204) scrollTo (scroll - roundToInt (w.deltaY * (w.isReversed ? -180.0f : 180.0f)));
 }
 
 //============================================================================== changing it
@@ -126,21 +162,45 @@ void Rhythmpad::undo()
 void Rhythmpad::store (const theory::Rhythm& r) { keep(); proc.setRhythm (target(), r); refresh(); }
 void Rhythmpad::pick (int row)
 {
-    const auto list = examples();
-    if (row >= 0 && row < (int) list.size()) { store (list[(size_t) row]); hear (true); }
+    const auto list = rows();
+    if (row >= 0 && row < (int) list.size()) { store (list[(size_t) row].rhythm); hear (true); }
 }
-void Rhythmpad::random() { store (theory::randomRhythm (viewed(), rng)); hear (true); }
+void Rhythmpad::assign (int i, const theory::Rhythm& r)
+{
+    if (! proc.getSlot (i).valid()) return;
+    keep();
+    proc.setRhythm (i, r);
+    slot = i; one = true;
+    refresh();
+    hear (true);
+}
+void Rhythmpad::random()
+{
+    auto r = theory::randomRhythm (viewed(), rng);
+    if (! proc.canAddRandom (r.arp)) return;
+    proc.addRandom (r);
+    store (r);
+    scrollTo (0);
+    hear (true);
+}
 void Rhythmpad::setMode (bool arp)
 {
     const auto r = viewed();
     if (arp == r.arp) return;
+    scrollTo (0);
     if (arp && r.held)                                             // there is no rhythm to keep, so start from an example
         store (theory::makeRhythm (theory::rhythmGenres()[(size_t) theory::rhythmGenreFor (theory::genres()[(size_t) proc.genre.load()].name)].arps.front()));
-    else change ([arp] (auto& x) { x.arp = arp; x.held = false; x.edited = true; });
+    else change ([arp] (auto& x)
+    {
+        // Both lists have a Random 1, so one that changes sides says so in its name.
+        const String name (x.name), to (arp ? " as arp" : " as chords"), back (arp ? " as chords" : " as arp");
+        if (name.startsWith ("Random ")) x.setName ((name.endsWith (back) ? name.dropLastCharacters (back.length()) : name + to).toStdString());
+        x.arp = arp; x.held = false; x.edited = true;
+    });
     hear (true);
 }
-void Rhythmpad::setScope (bool only) { one = only && proc.getSlot (slot).valid(); refresh(); }
-void Rhythmpad::select (int i) { slot = i; one = proc.hasOwnRhythm (i); refresh(); hear (true); }
+void Rhythmpad::setScope (bool only) { one = only && proc.getSlot (slot).valid(); refresh(); showCurrent(); }
+void Rhythmpad::select (int i) { slot = i; one = proc.hasOwnRhythm (i); refresh(); showCurrent(); hear (true); }
 void Rhythmpad::removeSelected()
 {
     if (! proc.getSlot (slot).valid()) return;
@@ -182,7 +242,11 @@ void Rhythmpad::refresh()
     shared.setVisible (one && proc.hasOwnRhythm (slot));
     swing.setValue (r.swing, dontSendNotification); swing.setEnabled (r.steps == 16);
     gate.setValue (r.gate, dontSendNotification);
-    dice.setToggleState (String (r.name) == "Random", dontSendNotification);
+    const bool room = proc.canAddRandom (r.arp);
+    dice.setEnabled (room);
+    dice.setButtonText (room ? "Random" : "Unlock one for more");
+    listBar.setColour (ScrollBar::thumbColourId, now.dim.withAlpha (0.6f));
+    scrollTo (scroll);
     undoButton.setEnabled (! past.empty());
     for (int i = 0; i < slots.size(); ++i) { slots[i]->selected = i == slot; slots[i]->repaint(); }
     repaint();
@@ -198,7 +262,8 @@ void Rhythmpad::tick()
     const bool shown = playing >= 0 && proc.rhythmOn() && (one && proc.hasOwnRhythm (slot) ? playing == slot : ! proc.hasOwnRhythm (playing));
     const int now = shown ? theory::stepAt (r, proc.rhythmBeat.load(), proc.getBeatsPerBar()) : -1;
     String state;                                                  // everything else this screen depends on
-    state << proc.playingSlot.load() << " " << proc.getBeatsPerBar() << " " << (int) proc.rhythmOn() << " " << proc.choice ("bass") << " " << proc.choice ("voicing") << " " << proc.choice ("octave") << " " << proc.choice ("inversion") << proc.choice ("smooth");
+    if (listGenre != proc.genre) { listGenre = proc.genre; scrollTo (0); }
+    state << proc.randomVersion.load() << " " << listGenre << " " << proc.playingSlot.load() << " " << proc.getBeatsPerBar() << " " << (int) proc.rhythmOn() << " " << proc.choice ("bass") << " " << proc.choice ("voicing") << " " << proc.choice ("octave") << " " << proc.choice ("inversion") << proc.choice ("smooth");
     for (int i = 0; i < proc.numSlots; ++i) state << " " << (int64) proc.getSlot (i).pack() << (proc.hasOwnRhythm (i) ? "*" : ":") << proc.getBeats (i);
     if (! (r == last) || state != lastState) { last = r; lastState = state; step = now; refresh(); }
     else if (now != step) { step = now; repaint (gridX, 100 - top, gridW, 285); }
@@ -211,7 +276,14 @@ void Rhythmpad::tick()
 void Rhythmpad::mouseDown (const MouseEvent& e)
 {
     const auto p = e.getPosition().translated (0, top);
-    for (int i = 0; i < 7; ++i) if (listArea (i).contains (p)) { pick (i); return; }
+    pressedRow = -1;
+    if (const int row = rowAt (p); row >= 0)
+    {
+        const auto x = rows()[(size_t) row];
+        if (x.random >= 0 && lockArea (row).contains (p)) { proc.lockRandom (viewed().arp, x.random, ! x.locked); refresh(); return; }
+        pressedRow = row; carried = x.rhythm;                      // used when the button comes up, unless it is dragged to a chord
+        return;
+    }
     if (loudArea().contains (p)) { keep(); dragLoud = true; setLoud (p); return; }
     for (int lane = 0; lane < theory::numLanes; ++lane)
         if (laneArea (lane).contains (p))
@@ -227,6 +299,14 @@ void Rhythmpad::mouseDrag (const MouseEvent& e)
 {
     const auto p = e.getPosition().translated (0, top);
     if (dragLoud) { setLoud (p); return; }
+    if (pressedRow >= 0 && e.getDistanceFromDragStart() > 8)
+    {
+        const auto area = listArea (pressedRow).getIntersection (listSpace()).translated (0, -top);
+        pressedRow = -1;
+        if (auto* c = DragAndDropContainer::findParentDragContainerFor (this); c != nullptr && isShowing() && ! c->isDragAndDropActive())
+            c->startDragging ("rhythm", this, ScaledImage (createComponentSnapshot (area)));
+        return;
+    }
     if (dragLane < 0) return;
     const int at = stepAt (p.x);
     if (! moved && (at == stepAt (e.getMouseDownX()) || at < dragStart)) return;
@@ -237,15 +317,15 @@ void Rhythmpad::mouseDrag (const MouseEvent& e)
 }
 void Rhythmpad::mouseUp (const MouseEvent&)
 {
+    if (pressedRow >= 0) { const int row = pressedRow; pressedRow = -1; pick (row); return; }
     if (dragLane >= 0 && onNote && ! moved) change ([this] (auto& x) { theory::removeNote (x, dragLane, dragStart); }, false);
     dragLane = -1; dragLoud = false;
 }
 void Rhythmpad::mouseMove (const MouseEvent& e)
 {
-    int now = -1;
-    for (int i = 0; i < 7; ++i) if (listArea (i).contains (e.getPosition().translated (0, top))) now = i;
+    const int now = rowAt (e.getPosition().translated (0, top));
     setMouseCursor (now >= 0 ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
-    if (now != hover) { hover = now; repaint (listArea (0).getUnion (listArea (6)).translated (0, -top)); }
+    if (now != hover) { hover = now; repaint (listSpace().translated (0, -top)); }
 }
 void Rhythmpad::setLoud (Point<int> p)
 {
@@ -256,8 +336,13 @@ void Rhythmpad::setLoud (Point<int> p)
 String Rhythmpad::helpAt (Point<int> at) const
 {
     const auto p = at.translated (0, top);
-    const auto list = examples();
-    for (int i = 0; i < (int) list.size(); ++i) if (listArea (i).contains (p)) return list[(size_t) i].held ? String (help::heldExample) : String (list[(size_t) i].name) + help::example;
+    if (const int i = rowAt (p); i >= 0)
+    {
+        const auto x = rows()[(size_t) i];
+        if (x.random >= 0 && lockArea (i).contains (p)) return x.locked ? help::unlock : help::lock;
+        return x.rhythm.held ? String (help::heldExample) : String (x.rhythm.name) + (x.random >= 0 ? help::madeRandom : help::example);
+    }
+    if (p.x < 204 && p.y < 116) return help::scopes[one ? 1 : 0];
     const auto row = [&p] (Rectangle<int> r) { return p.y >= r.getY() - 2 && p.y <= r.getBottom() + 2 && p.x >= 206; };
     if (row (loudArea())) return help::loudness;
     if (row (laneArea (theory::chordLane))) return viewed().arp ? help::arpRow : help::chordRow;
@@ -301,29 +386,47 @@ void Rhythmpad::paint (Graphics& g)
     const auto notes = proc.slotNotes (slot);
     const float cell = (float) gridW / (float) total;
 
-    // The rhythm in use, and the examples
+    // The rhythm in use and which chords it plays on, then the list
     g.setColour (now.text); g.setFont (font (17.0f, true));
-    g.drawFittedText (r.name, 20, 66, 176, 22, Justification::centredLeft, 1, 0.7f);
+    g.drawFittedText (r.name, 220, 66, 200, 22, Justification::centredLeft, 1, 0.7f);
     int others = 0;
     for (int i = 0; i < proc.numSlots; ++i) others += proc.getSlot (i).valid() && proc.hasOwnRhythm (i) ? 1 : 0;
     const auto chordText = String::fromUTF8 (theory::chordName (chord).c_str());
-    String about = ! one ? "All chords" + (others > 0 ? " but " + String (others) : String()) : proc.hasOwnRhythm (slot) ? "Only on " + chordText : chordText + " uses the shared one";
+    String about = ! one ? "Plays on all chords" + (others > 0 ? " but " + String (others) : String()) : proc.hasOwnRhythm (slot) ? "Plays only on " + chordText : chordText + " uses the shared one";
     if (r.edited) about << ", edited";
     g.setColour (now.dim); g.setFont (font (14.0f));
-    g.drawFittedText (about, 20, 88, 176, 18, Justification::centredLeft, 1, 0.7f);
+    g.drawFittedText (about, 220, 87, 200, 18, Justification::centredLeft, 1, 0.7f);
 
-    const auto list = examples();
+    g.drawText ("Use this rhythm on", 16, 64, 176, 18, Justification::centredLeft, false);
+
+    const auto list = rows();
+    g.saveState();
+    g.reduceClipRegion (listSpace());
     for (int i = 0; i < (int) list.size(); ++i)
     {
-        const auto& x = list[(size_t) i];
+        const auto& x = list[(size_t) i].rhythm;
+        const bool made = list[(size_t) i].random >= 0, locked = list[(size_t) i].locked;
         const auto area = listArea (i);
+        if (! area.intersects (listSpace())) continue;
         const bool on = String (x.name) == r.name;
         drawBox (g, area.toFloat(), on ? now.accent : i == hover ? now.hover : now.well);
         g.setColour (on ? now.onAccent : now.text); g.setFont (font (14.5f));
         g.drawText (x.name, area.getX() + 11, area.getY() + 2, 160, 18, Justification::centredLeft, false);
         g.setColour (on ? now.onAccent : lineColour (x.held ? stable : moving));
-        drawSmall (g, x, (float) area.getX() + 11, (float) area.getY() + 21, 156);
+        drawSmall (g, x, (float) area.getX() + 11, (float) area.getY() + 21, made ? 134.0f : 156.0f);
+        if (made)
+        {
+            const auto body = lockArea (i).toFloat().withSizeKeepingCentre (12, 9).translated (0, 3);
+            g.setColour ((on ? now.onAccent : now.text).withAlpha (locked ? 1.0f : 0.45f));
+            Path hoop;
+            hoop.startNewSubPath (body.getX() + 2.5f, body.getY());
+            hoop.lineTo (body.getX() + 2.5f, body.getY() - 3); hoop.addArc (body.getX() + 2.5f, body.getY() - 6.5f, 7, 7, -MathConstants<float>::halfPi, MathConstants<float>::halfPi);
+            if (locked) hoop.lineTo (body.getRight() - 2.5f, body.getY());
+            g.strokePath (hoop, PathStrokeType (1.6f));
+            if (locked) g.fillRect (body); else g.drawRect (body, 1.4f);
+        }
     }
+    g.restoreState();
 
     // The grid
     const auto label = [&g] (const String& t, int y, int h, Colour c, float size = 14.0f, bool bold = false)
