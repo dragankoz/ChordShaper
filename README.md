@@ -49,6 +49,16 @@ Click Sketchpad on the main screen to build a progression one chord at a time.
 - Genre puts a style's usual chords near the middle and marks its likeliest next ones.
 - Sketchpad and the main screen share the same 16 slots, so Voicing, Smooth, Strum and the rest apply to both. The top row plays first, then the bottom row.
 
+## Rhythmpad
+Click Rhythmpad on the main screen to play the chords as a rhythm or an arp.
+- **Examples** are on the left, and change with the genre. Chords plays whole chords. Arp plays one note at a time: up, down, up-down, down-up, outside in or random, over 1 to 3 octaves. Random makes up a new one.
+- **Draw your own:** click a step to add or remove a hit, drag to the right to tie steps together, and drag the loudness bars. Steps go from 1/2 to 1/16 of a bar, plus triplets, over 1 or 2 bars.
+- **All chords or only one:** a chord with its own rhythm has a yellow dot on its slot.
+- **Rhythm on / off** (also on the main screen) switches between your rhythms and held chords, for playback and for the MIDI you drag out. Nothing is lost when it's off.
+- Slot keys play the rhythm while you hold them, in time with Live when it's running.
+- Practice drums are only heard with Play on this screen, never in your MIDI.
+- Drag clips with a rhythm to a track without ChordShaper on it, or turn off Trigger keys there. Otherwise single low notes play slots.
+
 ## Chords from a melody
 Open "Chords from melody", then either press "Listen to track" and play the clip in Live, or load or drop a .mid file.
 Click a row to load it into the slots and hear it with the melody.
@@ -70,6 +80,9 @@ To cross-build for Windows from Linux, add `-DCMAKE_TOOLCHAIN_FILE=cmake/mingw.c
 - `src/PluginProcessor.cpp`: MIDI handling, timing, saving
 - `src/PluginEditor.cpp`: the interface
 - `src/Sketchpad.cpp`: the Sketchpad screen
+- `src/Rhythm.h`: the example rhythms and arps, and what they play
+- `src/Rhythmpad.cpp`: the Rhythmpad screen
+- `src/Drums.h`: the practice drums
 - `src/Help.h`: the wording of the popup help
 - `src/Synth.h`: the built-in sounds
 

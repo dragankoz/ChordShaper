@@ -62,6 +62,7 @@ public:
     int  getBeats (int i) const { return beats[(size_t) i].load(); }
     void setBeats (int i, int b) { beats[(size_t) i] = juce::jlimit (1, 32, b); slotsChanged(); }
     int  getBeatsPerBar() const { return beatsPerBar.load(); }               // from the host's time signature
+    double getBpm() const { return juce::jmax (20.0, lastBpm.load()); }
     int  maxBars() const { return 32 / getBeatsPerBar() < 8 ? 32 / getBeatsPerBar() : 8; }
     int  steppedBeats (int slot, int direction) const;                      // one bar longer (1) or shorter (-1), or unchanged at the limit
     void loadProgression (int index);

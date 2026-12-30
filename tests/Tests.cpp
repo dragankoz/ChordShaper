@@ -315,10 +315,11 @@ int main (int argc, char** argv)
         auto* ce = static_cast<ChordShaperEditor*> (e.get());
         auto& content = ce->getContent();
         std::set<juce::String> seen;
-        for (int screen = 0; screen < 3; ++screen)
+        for (int screen = 0; screen < 5; ++screen)
         {
-            if (screen < 2) ce->showMelody (screen == 1); else ce->showSketchpad (true);
-            for (auto* parent : { &content, static_cast<juce::Component*> (&ce->getMelodyPanel()), static_cast<juce::Component*> (&ce->getSketchpad()) })
+            if (screen < 2) ce->showMelody (screen == 1); else if (screen == 2) ce->showSketchpad (true); else ce->showRhythmpad (true);
+            if (screen > 2) { auto& pad = ce->getRhythmpad(); pad.setScope (screen == 4); pad.setMode (screen == 4); CHECK (! ce->getSketchpad().isVisible() && p.showRhythmpad && ! p.showSketchpad); }
+            for (auto* parent : { &content, static_cast<juce::Component*> (&ce->getMelodyPanel()), static_cast<juce::Component*> (&ce->getSketchpad()), static_cast<juce::Component*> (&ce->getRhythmpad()) })
                 for (auto* c : parent->getChildren())
                 {
                     if (! c->isVisible() || c->getWidth() == 0) continue;
@@ -331,7 +332,7 @@ int main (int argc, char** argv)
                     }
                 }
         }
-        std::cout << seen.size() << " different help texts\n"; CHECK (seen.size() >= 65);
+        std::cout << seen.size() << " different help texts\n"; CHECK (seen.size() >= 95);
         CHECK (std::size (help::types) == chordTypes().size());
         CHECK (std::size (help::voicings) == (size_t) p.params.getParameter ("voicing")->getAllValueStrings().size());
         CHECK (std::size (help::inversions) == (size_t) p.params.getParameter ("inversion")->getAllValueStrings().size());
@@ -557,6 +558,53 @@ int main (int argc, char** argv)
         ce->showSketchpad (false);
     }
 
+    // Rhythmpad: the mouse on the grid, the list and the slots, Undo, and what it does to playback
+    {
+        ChordShaperProcessor p; p.setChoice ("human", 0); p.prepareToPlay (44100, 512); p.loadProgression (0);
+        std::unique_ptr<juce::AudioProcessorEditor> e (p.createEditor());
+        auto* ce = static_cast<ChordShaperEditor*> (e.get()); ce->showRhythmpad (true); auto& pad = ce->getRhythmpad();
+        const auto mouse = [&] (juce::Point<int> from, juce::Point<int> to)
+        {
+            const auto now = juce::Time::getCurrentTime(); const auto at = [&] (juce::Point<int> q) { return q.translated (0, -pad.top).toFloat(); };
+            const auto make = [&] (juce::Point<int> q) { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at (q), juce::ModifierKeys::leftButtonModifier, 1.0f, 0, 0, 0, 0, &pad, &pad, now, at (from), now, 1, from != to); };
+            pad.mouseDown (make (from)); if (from != to) { pad.mouseDrag (make ({ (from.x + to.x) / 2, to.y })); pad.mouseDrag (make (to)); } pad.mouseUp (make (to));
+        };
+        const auto cell = [&] (int lane, int step) { const auto a = pad.laneArea (lane); const int n = pad.viewed().total(); return juce::Point<int> (a.getX() + a.getWidth() * step / n + 4, a.getCentreY()); };
+        const auto row = [&] (int lane) { const auto r = pad.viewed(); std::string t; for (int i = 0; i < r.total(); ++i) { const int n = r.noteAt (lane, i); t += n < 0 ? '.' : n == i ? 'x' : '-'; } return t; };
+        CHECK (pad.viewed().held);
+        mouse (pad.listArea (1).getCentre(), pad.listArea (1).getCentre()); expect (pad.viewed().name, "Four on the floor"); expect (row (chordLane), "xxxx");
+        mouse (cell (chordLane, 1), cell (chordLane, 1)); expect (row (chordLane), "x.xx"); mouse (cell (chordLane, 1), cell (chordLane, 1)); expect (row (chordLane), "xxxx");
+        mouse (cell (chordLane, 0), cell (chordLane, 2)); expect (row (chordLane), "x--x"); mouse (cell (chordLane, 0), cell (chordLane, 0)); expect (row (chordLane), "...x");
+        pad.undo(); expect (row (chordLane), "x--x"); pad.undo(); pad.undo(); pad.undo(); expect (row (chordLane), "xxxx"); pad.undo(); CHECK (pad.viewed().held); pad.undo();
+        mouse (pad.listArea (1).getCentre(), pad.listArea (1).getCentre());
+        { const auto a = pad.loudArea(); mouse ({ a.getX() + 5, a.getY() + 2 }, { a.getX() + 5, a.getBottom() - 11 }); CHECK (pad.viewed().loud[0] == 25); }
+        pad.select (2); pad.setScope (true); CHECK (! p.hasOwnRhythm (2)); pad.setMode (true); CHECK (p.hasOwnRhythm (2) && p.getRhythm (2).arp && ! p.getRhythm (0).arp); expect (row (chordLane), "xxxx");
+        pad.select (0); CHECK (! pad.one); pad.select (2); CHECK (pad.one); pad.shared.triggerClick(); juce::ignoreUnused (pad.shared); pad.clearAll(); CHECK (! p.hasOwnRhythm (2) && p.getRhythm (0).held); pad.undo(); CHECK (p.hasOwnRhythm (2)); pad.clearAll();
+        const juce::String name = "Rhythm on"; juce::TextButton* onOff = nullptr;
+        for (auto* c : ce->getContent().getChildren()) if (auto* b = dynamic_cast<juce::TextButton*> (c); b != nullptr && b->getButtonText() == name) onOff = b;
+        CHECK (onOff != nullptr && onOff->isVisible()); ce->showSketchpad (false); ce->showRhythmpad (false);
+        CHECK (onOff != nullptr && onOff->isVisible() && ! p.showRhythmpad); if (onOff != nullptr) { onOff->setToggleState (false, juce::sendNotificationSync); CHECK (! p.rhythmOn()); ce->refreshNow(); CHECK (onOff->getButtonText() == "Rhythm off"); onOff->setToggleState (true, juce::sendNotificationSync); CHECK (p.rhythmOn()); }
+
+        // Anything at all on the screen leaves a rhythm that can be played, and draws
+        ce->showRhythmpad (true); std::mt19937 rng (11);
+        for (int i = 0; i < 1500; ++i)
+        {
+            const auto any = [&] { return juce::Point<int> (14 + (int) (rng() % 946), 62 + (int) (rng() % 340)); };
+            switch (rng() % 9)
+            {
+                case 0: pad.select ((int) (rng() % 4)); break;          case 1: pad.setScope (rng() % 2 == 0); break;
+                case 2: pad.setMode (rng() % 2 == 0); break;            case 3: pad.random(); break;
+                case 4: if (pad.undoButton.isEnabled()) pad.undo(); break;
+                case 5: pad.sizes.onPick ((int) (rng() % 5)); break;    case 6: pad.bars.onPick ((int) (rng() % 2)); break;
+                case 7: p.genre = (int) (rng() % genres().size()); break;
+                default: break;
+            }
+            const auto from = any(); mouse (from, rng() % 2 ? from : any()); pad.tick();
+            const auto r = pad.viewed(); auto tidy = r; tidy.tidy(); CHECK (r == tidy);
+            if (i % 50 == 0) { juce::AudioBuffer<float> b (2, 512); juce::MidiBuffer m; p.processBlock (b, m); pad.createComponentSnapshot (pad.getLocalBounds()); }
+        }
+    }
+
     // Slot buttons: the top half plays the chord, the bottom half has - and +, one bar each
     {
         ChordShaperProcessor p; Host h; p.setPlayHead (&h); p.prepareToPlay (44100, 512); p.loadProgression (0);
@@ -618,6 +666,13 @@ int main (int argc, char** argv)
             for (int i = 1; i < chords; ++i) { std::vector<ui::Sketchpad::Node> o; for (auto& n : pad.nodes) if (n.kind == n.option) o.push_back (n); pad.press (o[rng() % o.size()]); }
             if (chords > 0) pad.select (open);
             pad.tick(); pad.finishMoving();
+        }
+        if (argc > 2 && juce::String (argv[2]) == "rhythm")          // out.png rhythm <genre name> <row in the list> [arp] [own] [off]
+        {
+            const juce::StringArray more (argv + 3, argc - 3); p.preview = false; p.processBlock (buf, m0); p.setChoice ("type", 3); p.setChoice ("key", 0); p.setChoice ("scale", 1); p.setChoice ("smooth", 1); p.loadProgression (0);
+            p.genre = genreNamed (more[0].toStdString()); ce->showRhythmpad (true); auto& pad = ce->getRhythmpad(); ce->refreshNow(); pad.setMode (more.contains ("arp"));
+            if (more.contains ("own")) { pad.pick (2); pad.select (1); pad.setScope (true); } pad.pick (more[1].getIntValue()); if (more.contains ("off")) p.setChoice ("rhythm", 0); if (more.contains ("none")) for (int i = 0; i < 16; ++i) p.setSlot (i, {});
+            p.stopAudition(); p.preview = true; for (int i = 0; i < 60; ++i) p.processBlock (buf, m0);
         }
         ce->refreshNow();
         auto img = e->createComponentSnapshot (e->getLocalBounds(), true, 1.5f);

@@ -313,11 +313,11 @@ struct RhythmEvent
 // Which of the example lists suits one of theory::genres().
 inline int rhythmGenreFor (const std::string& genre)
 {
-    static const std::pair<const char*, int> near[] {
+    static const std::pair<const char*, int> closest[] {
         { "Progressive house", 1 }, { "Melodic techno", 1 }, { "Trance", 1 }, { "Psytrance", 1 }, { "Hardstyle", 1 }, { "Synthwave", 1 }, { "Future bass", 1 },
         { "Tech house", 2 }, { "House", 2 }, { "Deep house", 2 }, { "Techno", 2 }, { "Dub techno", 2 }, { "UK garage", 2 },
         { "Dubstep", 3 }, { "Melodic dubstep", 3 }, { "Trap, drill", 3 } };
-    for (auto& n : near) if (genre == n.first) return n.second;
+    for (auto& n : closest) if (genre == n.first) return n.second;
     return 0;
 }
 

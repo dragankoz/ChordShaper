@@ -1,6 +1,7 @@
 #pragma once
 #include "PluginProcessor.h"
 #include "Help.h"
+#include <random>
 
 namespace ui
 {
@@ -9,6 +10,7 @@ const juce::Colour ground { 0xff20313a }, panel { 0xff2a3f49 }, well { 0xff18262
                    stable { 0xff8cc5ae }, moving { 0xffe9bf62 }, tense { 0xffe5846a };
 juce::Font font (float size, bool bold = false);
 juce::Colour degreeColour (int degree);
+void drawOptions (juce::Graphics&, juce::Rectangle<int>, const juce::StringArray&, int selected, bool enabled);
 
 struct Look : juce::LookAndFeel_V4
 {
@@ -54,6 +56,19 @@ struct Segments : juce::Component, HelpArea
     std::unique_ptr<juce::ParameterAttachment> attachment;
 };
 
+// The same row of options for something that isn't a parameter.
+struct Choice : juce::Component, HelpArea
+{
+    Choice (juce::StringArray o, juce::StringArray h) : options (std::move (o)), helpTexts (std::move (h)) { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
+    int optionAt (int x) const { return juce::jlimit (0, options.size() - 1, x * options.size() / juce::jmax (1, getWidth())); }
+    juce::String helpAt (juce::Point<int> p) const override { return helpTexts[helpTexts.size() == 1 ? 0 : optionAt (p.x)]; }
+    void paint (juce::Graphics& g) override { drawOptions (g, getLocalBounds(), options, selected, isEnabled()); }
+    void mouseDown (const juce::MouseEvent& e) override { if (isEnabled() && onPick != nullptr) onPick (optionAt (e.x)); }
+    void show (int option) { if (option != selected) { selected = option; repaint(); } }
+    juce::StringArray options, helpTexts; int selected = 0;
+    std::function<void (int)> onPick;
+};
+
 struct Pad : juce::Component, HelpArea
 {
     juce::String helpAt (juce::Point<int>) const override;
@@ -91,7 +106,8 @@ struct Slot : juce::Component, juce::DragAndDropTarget, HelpArea
     juce::String lengthText (int beats) const;
     void showLengths();
     ChordShaperProcessor& proc; const int index; const bool compact; bool over = false, pressed = false, selected = false;
-    std::function<void()> onSelect;                                // Sketchpad: a click opens the chord instead of only playing it
+    std::function<void()> onSelect;                                // Sketchpad and Rhythmpad: a click opens the chord instead of only playing it
+    const char *openHelp = help::sketchSlot, *emptyHelp = help::sketchEmpty;
 };
 
 struct DragHandle : juce::Component, juce::SettableTooltipClient
@@ -208,6 +224,65 @@ private:
     int hover = -1, lastPlaying = -2;
     double moveStart = 0, hoverSince = 0, hearUntil = 0;
 };
+
+// Rhythmpad: pick, make up or draw the rhythm or arp the chords are played with. In the same place as Sketchpad.
+struct Rhythmpad : juce::Component, HelpArea
+{
+    static constexpr int top = 58, gridX = 306, gridW = 654;       // positions inside count from the window's top
+    explicit Rhythmpad (ChordShaperProcessor&);
+    juce::String helpAt (juce::Point<int>) const override;
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override { hover = -1; repaint(); }
+    void visibilityChanged() override;
+    void tick();                                                   // 30 times a second while it is open
+
+    theory::Rhythm viewed() const { return proc.getRhythm (target()); }
+    int target() const { return one ? slot : ChordShaperProcessor::allSlots; }
+    void store (const theory::Rhythm&);                            // a step that Undo can take back
+    void select (int slot);
+    void setScope (bool onlyThisChord);
+    void setMode (bool arp);
+    void pick (int row);
+    void random();
+    void undo();
+    void clearAll();
+    juce::Rectangle<int> laneArea (int lane) const;                // where each row of steps is, without this component's offset
+    juce::Rectangle<int> loudArea() const { return { gridX, 333, gridW, 44 }; }
+    juce::Rectangle<int> listArea (int row) const { return { 14, 188 + row * 36, 178, 33 }; }
+    std::vector<theory::Rhythm> examples() const;                  // the list on the left
+
+    ChordShaperProcessor& proc;
+    int slot = 0;                                                  // the chord it shows and plays
+    bool one = false;                                              // editing that chord's own rhythm, not the shared one
+    Choice mode, scope, sizes, bars, direction, octaves;
+    juce::TextButton dice { "Random" }, shared { "Use shared" }, left, right, undoButton { "Undo" }, play { "Play" }, sync { "Follow Live" }, clear { "Clear rhythm" };
+    juce::Slider swing, gate;
+    juce::OwnedArray<Slot> slots;
+    DragHandle handle;
+
+private:
+    struct Snapshot { theory::Rhythm shared; std::array<theory::Rhythm, ChordShaperProcessor::numSlots> own; std::array<bool, ChordShaperProcessor::numSlots> has; bool one; int slot; };
+    void keep();
+    template <typename Edit> void change (Edit&& edit, bool undoable = true) { auto r = viewed(); if (undoable) keep(); edit (r); proc.setRhythm (target(), r); refresh(); }
+    void refresh();                                                // puts the controls where the rhythm says
+    void hear (bool wholeBar);
+    void setLoud (juce::Point<int>);
+    int stepAt (int x) const { const int n = viewed().total(); return juce::jlimit (0, n - 1, (x - gridX) * n / gridW); }
+
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> syncAttachment;
+    std::vector<Snapshot> past;
+    std::mt19937 rng { std::random_device {}() };
+    theory::Rhythm before, last;                                   // as it was when the drag began, and when last drawn
+    int dragLane = -1, dragStart = 0, hover = -1, step = -1;
+    bool onNote = false, moved = false, dragLoud = false, hearing = false;
+    double hearUntil = 0;
+    juce::String lastState;
+};
 } // namespace ui
 
 class ChordShaperEditor : public juce::AudioProcessorEditor, public juce::DragAndDropContainer, public juce::FileDragAndDropTarget, private juce::Timer
@@ -222,6 +297,8 @@ public:
     void filesDropped (const juce::StringArray& f, int, int) override { showMelody (true); melodyPanel.load (juce::File (f[0])); }
     void showMelody (bool);
     void showSketchpad (bool);
+    void showRhythmpad (bool);
+    ui::Rhythmpad& getRhythmpad() { return rhythmpad; }
     ui::Sketchpad& getSketchpad() { return sketchpad; }
     bool shouldDropFilesWhenDraggedExternally (const juce::DragAndDropTarget::SourceDetails&, juce::StringArray&, bool&) override;
     ui::MelodyPanel& getMelodyPanel() { return melodyPanel; }
@@ -238,6 +315,7 @@ private:
     void layout();
     void showProgressions();
     void updateKeyHelp();
+    void updateScreen();
     void toggleListening();
     void setupCombo (juce::ComboBox&, const char* id);
 
@@ -247,7 +325,7 @@ private:
     juce::ComboBox key, scale, sound, melody, genre;
     juce::TextButton detect { "Detect key" }, play { "Play" }, sync { "Follow Live" }, presets { "Progressions" }, clear { "Clear" },
                      smooth { "Smooth" }, bass { "Bass note" }, keys { "Trigger keys" }, slotKeys { "16 slot keys" }, fromMelody { "Chords from melody" }, helpButton { "Help" },
-                     openSketchpad { "Sketchpad" }, closeSketchpad { juce::String::fromUTF8 ("\xe2\x80\xb9 Main screen") };
+                     openSketchpad { "Sketchpad" }, openRhythmpad { "Rhythmpad" }, rhythm { "Rhythm on" }, drums { "Practice drums" }, closeSketchpad { juce::String::fromUTF8 ("\xe2\x80\xb9 Main screen") };
     juce::Slider volume, strum, human;
     ui::Segments type, voicing, inversion, octave;
     juce::OwnedArray<ui::Pad> pads;
@@ -256,6 +334,7 @@ private:
     ui::Keyboard keyboard;
     ui::MelodyPanel melodyPanel;
     ui::Sketchpad sketchpad;
+    ui::Rhythmpad rhythmpad;
     juce::OwnedArray<ComboAttachment> comboAttachments;
     juce::OwnedArray<ButtonAttachment> buttonAttachments;
     juce::OwnedArray<SliderAttachment> sliderAttachments;
