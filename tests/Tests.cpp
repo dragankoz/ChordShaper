@@ -9,9 +9,9 @@ static int fails = 0, checks = 0;
 
 struct Host : juce::AudioPlayHead
 {
-    bool playing = false; double ppq = 0, bpm = 120;
+    bool playing = false; double ppq = 0, bpm = 120; int numerator = 4;
     juce::Optional<PositionInfo> getPosition() const override
-    { PositionInfo p; p.setIsPlaying (playing); p.setPpqPosition (ppq); p.setBpm (bpm); return p; }
+    { PositionInfo p; p.setIsPlaying (playing); p.setPpqPosition (ppq); p.setBpm (bpm); p.setTimeSignature (TimeSignature { numerator, 4 }); return p; }
 };
 struct Ev { juce::int64 t; int note; bool on; };
 
@@ -199,10 +199,47 @@ int main (int argc, char** argv)
         ChordShaperProcessor q; q.setStateInformation (mb.getData(), (int) mb.getSize()); CHECK (q.showHelp);
     }
 
+    // Slot buttons: the top half plays the chord, the bottom half has - and +, one bar each
+    {
+        ChordShaperProcessor p; Host h; p.setPlayHead (&h); p.prepareToPlay (44100, 512); p.loadProgression (0);
+        std::unique_ptr<juce::AudioProcessorEditor> e (p.createEditor());
+        ui::Slot* slot = nullptr;
+        for (auto* c : static_cast<ChordShaperEditor*> (e.get())->getContent().getChildren())
+            if (auto* s = dynamic_cast<ui::Slot*> (c); s != nullptr && s->index == 0) slot = s;
+        juce::AudioBuffer<float> buf (2, 512);
+        const auto block = [&] { juce::MidiBuffer m; p.processBlock (buf, m); };
+        const auto sounding = [&] { for (auto& s : p.sounding) if (s) return true; return false; };
+        const auto click = [&] (int y, bool left = false)
+        {
+            const juce::Point<float> at (left ? 30.0f : 80.0f, (float) y); const auto now = juce::Time::getCurrentTime();
+            const juce::MouseEvent ev (juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys::leftButtonModifier,
+                                       1.0f, 0, 0, 0, 0, slot, slot, now, at, now, 1, false);
+            slot->mouseDown (ev); block(); const bool played = sounding();
+            slot->mouseUp (ev); for (int i = 0; i < 4; ++i) block();
+            return played;
+        };
+        CHECK (slot != nullptr);
+        if (slot != nullptr)
+        {
+            const int half = slot->getHeight() / 2;
+            for (int y : { 1, half - 1 }) { CHECK (click (y)); CHECK (p.getBeats (0) == 4); CHECK (! sounding()); }
+            CHECK (! click (half)); CHECK (p.getBeats (0) == 8);
+            CHECK (! click (slot->getHeight() - 1)); CHECK (p.getBeats (0) == 12 && slot->lengthText (12) == "3 bars");
+            for (int want : { 8, 4, 4 }) { CHECK (! click (half, true)); CHECK (p.getBeats (0) == want); }   // stops at 1 bar
+            for (int want : { 28, 32, 32 }) { click (half); if (want == 28) p.setBeats (0, 24), click (half); CHECK (p.getBeats (0) == want); }   // stops at 8
+            p.setBeats (0, 6); click (half);       CHECK (p.getBeats (0) == 8);     // part bars go to the nearest whole one
+            p.setBeats (0, 6); click (half, true); CHECK (p.getBeats (0) == 4);
+            p.setBeats (0, 2); click (half, true); CHECK (p.getBeats (0) == 2);
+            CHECK (p.getBeats (1) == 4 && slot->lengthText (4) == "1 bar" && slot->lengthText (6) == "6 beats");
+            h.numerator = 3; block(); p.setBeats (0, 3); click (half);              // 3/4 time: a bar is three beats
+            CHECK (p.getBeats (0) == 6 && slot->lengthText (6) == "2 bars");
+        }
+    }
+
     if (argc > 1)
     {
         ChordShaperProcessor p; p.setChoice ("type", argc > 3 ? 3 : 2); if (argc > 3) { p.setChoice ("key", 6); p.setChoice ("scale", 2); p.setChoice ("smooth", 0); }
-        p.prepareToPlay (44100, 512); p.loadProgression (argc > 3 ? 10 : 0);
+        p.prepareToPlay (44100, 512); p.loadProgression (argc > 3 ? 10 : 0); p.setBeats (1, 8); p.setBeats (2, 2);
         juce::AudioBuffer<float> buf (2, 512); juce::MidiBuffer m, m0; p.preview = true; for (int i = 0; i < 200; ++i) p.processBlock (buf, m);
         std::unique_ptr<juce::AudioProcessorEditor> e (p.createEditor());
         auto* ce = static_cast<ChordShaperEditor*> (e.get());

@@ -51,6 +51,9 @@ public:
     void setSlot (int i, const theory::Chord& c) { slots[(size_t) i] = c.pack() * (c.valid() ? 1u : 0u); slotsChanged(); }
     int  getBeats (int i) const { return beats[(size_t) i].load(); }
     void setBeats (int i, int b) { beats[(size_t) i] = juce::jlimit (1, 32, b); slotsChanged(); }
+    int  getBeatsPerBar() const { return beatsPerBar.load(); }               // from the host's time signature
+    int  maxBars() const { return 32 / getBeatsPerBar() < 8 ? 32 / getBeatsPerBar() : 8; }
+    int  steppedBeats (int slot, int direction) const;                      // one bar longer (1) or shorter (-1), or unchanged at the limit
     void loadProgression (int index);
 
     std::atomic<bool> preview { false }, listening { false };
@@ -128,6 +131,7 @@ private:
     struct MelodyEvent { int t; bool on; int pitch; };
     std::array<MelodyEvent, 128> melodyEvents {};
     std::atomic<double> lastBpm { 120.0 };
+    std::atomic<int> beatsPerBar { 4 };
 
     juce::Synthesiser synth;
     juce::Reverb reverb;
