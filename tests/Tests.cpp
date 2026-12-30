@@ -2,6 +2,7 @@
 #include "PluginEditor.h"
 #include <iostream>
 #include <map>
+#include <set>
 using namespace theory;
 static int fails = 0, checks = 0;
 #define CHECK(x) do { ++checks; if (!(x)) { ++fails; std::cout << "FAIL line " << __LINE__ << ": " #x "\n"; } } while (0)
@@ -143,6 +144,38 @@ int main (int argc, char** argv)
         Melody m; m.beatsPerBar = 4; const int tune[] { 64,67,72,71, 69,72,76,74, 72,69,65,67, 67,71,74,72 };   // a plain tune in C
         for (int i = 0; i < 16; ++i) m.notes.push_back ({ (double) i, 1, tune[i] });
         for (unsigned seed = 0; seed < 2; ++seed) for (auto& v : harmoniseAll (m, 0, 0, 8, seed)) { std::cout << "  " << v.name << " (" << v.beatsEach << ")"; for (auto& c : v.chords) std::cout << " | " << chordName (c); std::cout << "  " << (int) (v.fit * 100) << "%\n"; }
+    }
+
+    // Help: every control has a description, and the button's state is saved with the set
+    {
+        ChordShaperProcessor p; p.loadProgression (0); CHECK (! p.showHelp);
+        std::unique_ptr<juce::AudioProcessorEditor> e (p.createEditor());
+        auto* ce = static_cast<ChordShaperEditor*> (e.get());
+        auto& content = ce->getContent();
+        std::set<juce::String> seen;
+        for (bool melodyOpen : { false, true })
+        {
+            ce->showMelody (melodyOpen);
+            for (auto* parent : { &content, static_cast<juce::Component*> (&ce->getMelodyPanel()) })
+                for (auto* c : parent->getChildren())
+                {
+                    if (! c->isVisible() || c->getWidth() == 0) continue;
+                    for (int x = 2; x < c->getWidth(); x += 4) for (int y = 2; y < c->getHeight(); y += 4)
+                    {
+                        const auto t = ui::helpFor (c, { x, y });
+                        const bool ok = t.containsChar ('\n') && t.fromFirstOccurrenceOf ("\n", false, false).isNotEmpty();
+                        CHECK (ok); if (! ok) std::cout << "no help: " << c->getBounds().toString() << "\n";
+                        seen.insert (t);
+                    }
+                }
+        }
+        std::cout << seen.size() << " different help texts\n"; CHECK (seen.size() >= 50);
+        CHECK (std::size (help::types) == chordTypes().size());
+        CHECK (std::size (help::voicings) == (size_t) p.params.getParameter ("voicing")->getAllValueStrings().size());
+        CHECK (std::size (help::inversions) == (size_t) p.params.getParameter ("inversion")->getAllValueStrings().size());
+        ce->setHelp (true); CHECK (p.showHelp);
+        juce::MemoryBlock mb; p.getStateInformation (mb);
+        ChordShaperProcessor q; q.setStateInformation (mb.getData(), (int) mb.getSize()); CHECK (q.showHelp);
     }
 
     if (argc > 1)

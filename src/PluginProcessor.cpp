@@ -639,6 +639,7 @@ void ChordShaperProcessor::getStateInformation (MemoryBlock& dest)
     state.setProperty ("melody", notes.joinIntoString (","), nullptr);
     state.setProperty ("melodyBar", m.beatsPerBar, nullptr);
     state.setProperty ("width", editorWidth, nullptr);
+    state.setProperty ("help", showHelp, nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, dest);
 }
 
@@ -656,6 +657,7 @@ void ChordShaperProcessor::setStateInformation (const void* data, int size)
         beats[(size_t) i] = b > 0 ? jlimit (1, 32, b) : 4;
     }
     editorWidth = jlimit (735, 1960, (int) state.getProperty ("width", 980));
+    showHelp = (bool) state.getProperty ("help", false);
     theory::Melody m;
     m.beatsPerBar = jlimit (1, 16, (int) state.getProperty ("melodyBar", 4));
     for (auto& n : StringArray::fromTokens (state["melody"].toString(), ",", ""))

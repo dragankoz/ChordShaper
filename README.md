@@ -11,6 +11,9 @@ Then rescan plugins. In Live: Settings > Plug-Ins > Rescan.
 On a Mac, a downloaded build that Apple has not notarised needs this once per file:
 `xattr -dr com.apple.quarantine "path/to/ChordShaper.vst3"`
 
+## Help
+Click Help at the top right, then point at anything to see what it does. Click it again to turn the descriptions off.
+
 ## Use another synth in Live
 1. Put ChordShaper on a MIDI track and set Sound to "Off (MIDI only)".
 2. On your synth's track, set MIDI From to the ChordShaper track, and pick ChordShaper in the box below it.
@@ -49,6 +52,7 @@ To cross-build for Windows from Linux, add `-DCMAKE_TOOLCHAIN_FILE=cmake/mingw.c
 - `src/Harmonise.h`: the melody styles and how chords are scored
 - `src/PluginProcessor.cpp`: MIDI handling, timing, saving
 - `src/PluginEditor.cpp`: the interface
+- `src/Help.h`: the wording of the popup help
 - `src/Synth.h`: the built-in sounds
 
 ## Licence

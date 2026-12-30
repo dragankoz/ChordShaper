@@ -63,6 +63,7 @@ ChordShaper is Dragan Kocovski's chord-writing plugin, similar in basic function
 | `src/Harmonise.h` | Melody styles and the search that picks chords. No JUCE. |
 | `src/PluginProcessor.*` | MIDI, timing, melody capture, saving, MIDI export |
 | `src/PluginEditor.*` | The whole interface |
+| `src/Help.h` | The wording of the popup help. Shown while the Help button is on. |
 | `src/Synth.h` | Built-in sounds |
 | `tests/Tests.cpp` | Automated tests, and optional interface screenshots |
 | `tools/test-host` | Tiny host that opens the plugin and acts as a drag target |
