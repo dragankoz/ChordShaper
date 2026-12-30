@@ -62,8 +62,8 @@ inline const char* const clear     = "Clear\nEmpties all eight slots.";
 inline const char* const fromMelody = "Chords from melody\nMakes eight chord versions that fit a melody. You can also drop a .mid file anywhere on this window.";
 inline const char* const handle    = "Drag MIDI to track\nDrag this onto a MIDI track to make a clip of the whole progression, or click it to save a .mid file.";
 inline const char* const slotEmpty = "Empty slot\nDrag a chord here, or press + on a chord. The slots play from left to right.";
-inline const char* const slot      = "Progression slot\nClick to hear it. Drag it to another slot to swap them, or onto a MIDI track to make a clip.";
-inline const char* const slotBeats = "Length\nClick to change how many beats this chord lasts.";
+inline const char* const slot      = "Progression slot\nClick the top half to hear it. Drag it to another slot to swap them, or onto a MIDI track to make a clip.";
+inline const char* const slotLength = "Length\nClick the bottom half to add a bar. After the longest length it goes back to 1 bar. Right-click to pick any length, including single beats.";
 inline const char* const slotRemove = "Remove\nEmpties this slot.";
 
 // Keyboard

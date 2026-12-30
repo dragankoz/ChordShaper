@@ -201,44 +201,76 @@ Slot::Slot (ChordShaperProcessor& p, int i) : proc (p), index (i) {}
 String Slot::helpAt (Point<int> p) const
 {
     return ! proc.getSlot (index).valid() ? help::slotEmpty : removeArea().contains (p) ? help::slotRemove
-         : beatsArea().contains (p) ? help::slotBeats : help::slot;
+         : lengthArea().contains (p) ? help::slotLength : help::slot;
 }
 void Slot::paint (Graphics& g)
 {
     const auto c = proc.getSlot (index);
-    const bool playing = proc.playingSlot.load() == index;
-    auto r = getLocalBounds().toFloat();
-    g.setColour (playing || pressed ? accent : c.valid() ? panel : well);
-    g.fillRoundedRectangle (r, 6);
-    if (over) { g.setColour (accent); g.drawRoundedRectangle (r.reduced (1), 6, 2); }
-
+    const bool light = pressed || (c.valid() && proc.playingSlot.load() == index);
+    const auto r = getLocalBounds().toFloat();
     if (! c.valid())
     {
+        g.setColour (well); g.fillRoundedRectangle (r, 6);
         g.setColour (dim); g.setFont (font (15.0f));
         g.drawText (String (index + 1), r, Justification::centred, false);
-        return;
     }
-    const bool light = playing || pressed;
-    g.setColour (light ? ink : text);
-    drawChordName (g, String::fromUTF8 (theory::chordName (c).c_str()), r.withTrimmedLeft (12).withTrimmedRight (26).withTrimmedBottom (22).withTrimmedTop (4), 21.0f);
-    g.setColour (light ? ink.withAlpha (0.8f) : dim);
-    g.setFont (font (14.0f));
-    const int b = proc.getBeats (index);
-    g.drawText (String (b) + (b == 1 ? " beat" : " beats"), beatsArea().withTrimmedLeft (12), Justification::centredLeft, false);
-    const auto x = removeArea().toFloat().withSizeKeepingCentre (8, 8);
-    g.drawLine ({ x.getTopLeft(), x.getBottomRight() }, 1.6f); g.drawLine ({ x.getBottomLeft(), x.getTopRight() }, 1.6f);
+    else
+    {
+        // Two tones, two buttons: the top half plays the chord, the bottom half sets its length.
+        const auto bottom = lengthArea(), top = getLocalBounds().withBottom (bottom.getY());
+        const auto mouse = getMouseXYRelative();
+        const auto half = [&] (Rectangle<int> area, Colour colour)
+        {
+            Graphics::ScopedSaveState state (g);
+            g.reduceClipRegion (area);
+            g.setColour (isMouseOver() && area.contains (mouse) ? colour.brighter (0.12f) : colour);
+            g.fillRoundedRectangle (r, 6);
+        };
+        half (top, light ? accent : line);
+        half (bottom, panel);
+
+        g.setColour (light ? ink : text);
+        drawChordName (g, String::fromUTF8 (theory::chordName (c).c_str()), top.toFloat().withTrimmedLeft (12).withTrimmedRight (26), 21.0f);
+        const auto x = removeArea().toFloat().withSizeKeepingCentre (8, 8);
+        g.setColour (light ? ink.withAlpha (0.8f) : dim);
+        g.drawLine ({ x.getTopLeft(), x.getBottomRight() }, 1.6f); g.drawLine ({ x.getBottomLeft(), x.getTopRight() }, 1.6f);
+
+        g.setColour (text);
+        g.setFont (font (15.0f));
+        g.drawText (lengthText (proc.getBeats (index)), bottom.withTrimmedLeft (12), Justification::centredLeft, false);
+        const auto plus = bottom.withLeft (removeArea().getX()).toFloat();
+        g.setColour (dim);
+        g.fillRect (plus.withSizeKeepingCentre (9, 1.6f)); g.fillRect (plus.withSizeKeepingCentre (1.6f, 9));
+    }
+    if (over) { g.setColour (accent); g.drawRoundedRectangle (r.reduced (1), 6, 2); }
+}
+String Slot::lengthText (int b) const
+{
+    const int perBar = proc.getBeatsPerBar();
+    const bool whole = b % perBar == 0;
+    const int n = whole ? b / perBar : b;
+    return String (n) + (whole ? " bar" : " beat") + (n == 1 ? "" : "s");
+}
+void Slot::showLengths()
+{
+    PopupMenu m;
+    m.setLookAndFeel (&getLookAndFeel());
+    const int perBar = proc.getBeatsPerBar(), now = proc.getBeats (index);
+    for (int b = 1; b < perBar; ++b) m.addItem (b, lengthText (b), true, b == now);
+    m.addSeparator();
+    for (int n = 1; n <= proc.maxBars(); ++n) m.addItem (n * perBar, lengthText (n * perBar), true, n * perBar == now);
+    m.showMenuAsync (PopupMenu::Options().withTargetComponent (this), [safe = SafePointer<Slot> (this)] (int b)
+    { if (safe != nullptr && b > 0) { safe->proc.setBeats (safe->index, b); safe->repaint(); } });
 }
 void Slot::mouseDown (const MouseEvent& e)
 {
     const auto c = proc.getSlot (index);
     if (! c.valid()) return;
     if (removeArea().contains (e.getPosition())) { proc.setSlot (index, {}); repaint(); return; }
-    if (beatsArea().contains (e.getPosition()))
+    if (lengthArea().contains (e.getPosition()))
     {
-        static const int lengths[] { 1, 2, 3, 4, 6, 8 };
-        int next = 1;
-        for (int l : lengths) if (l > proc.getBeats (index)) { next = l; break; }
-        proc.setBeats (index, next); repaint(); return;
+        if (e.mods.isPopupMenu()) showLengths(); else { proc.stepBars (index); repaint(); }
+        return;
     }
     pressed = true; proc.audition (c); repaint();
 }
@@ -782,7 +814,8 @@ void ChordShaperEditor::timerCallback()
         if (lit != p->lit) { p->lit = lit; p->repaint(); }
     }
     const int playing = proc.playingSlot.load();
-    if (playing != lastPlaying) { lastPlaying = playing; for (auto* s : slots) s->repaint(); }
+    const int perBar = proc.getBeatsPerBar();                         // slot lengths are shown in bars
+    if (playing != lastPlaying || perBar != lastBeatsPerBar) { lastPlaying = playing; lastBeatsPerBar = perBar; for (auto* s : slots) s->repaint(); }
 
     play.setButtonText (proc.preview ? "Stop" : "Play");
     play.setToggleState (proc.preview, dontSendNotification);

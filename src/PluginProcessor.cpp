@@ -96,6 +96,12 @@ void ChordShaperProcessor::audition (const theory::Chord& c) { if (c.valid()) pu
 void ChordShaperProcessor::stopAudition()                    { push ({ Command::chordOff, 0, 0 }); }
 void ChordShaperProcessor::pressKey (int note, bool down)    { push ({ down ? Command::keyOn : Command::keyOff, 0, note }); }
 
+void ChordShaperProcessor::stepBars (int slot)
+{
+    const int perBar = getBeatsPerBar(), next = getBeats (slot) / perBar + 1;      // part bars go up to the next whole bar
+    setBeats (slot, (next > maxBars() ? 1 : next) * perBar);
+}
+
 void ChordShaperProcessor::loadProgression (int index)
 {
     const auto& p = theory::progressions()[(size_t) index];
@@ -446,6 +452,7 @@ void ChordShaperProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&
         }
     if (! (bpm > 1.0 && bpm < 2000.0)) bpm = 120.0;
     lastBpm = bpm;
+    beatsPerBar = barBeats;
     if (hostWasPlaying && ! hostPlaying) preview = false;
     const bool hostStopped = hostWasPlaying && ! hostPlaying;
     hostWasPlaying = hostPlaying;

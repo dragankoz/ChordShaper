@@ -81,8 +81,12 @@ struct Slot : juce::Component, juce::DragAndDropTarget, HelpArea
     void itemDragEnter (const SourceDetails&) override { over = true; repaint(); }
     void itemDragExit (const SourceDetails&) override { over = false; repaint(); }
     void itemDropped (const SourceDetails&) override;
-    juce::Rectangle<int> removeArea() const { return getLocalBounds().removeFromRight (28).removeFromTop (28); }
-    juce::Rectangle<int> beatsArea() const { return getLocalBounds().removeFromBottom (26); }
+    juce::Rectangle<int> removeArea() const { return getLocalBounds().removeFromRight (26).removeFromTop (getHeight() / 2); }
+    void mouseMove (const juce::MouseEvent&) override { repaint(); }
+    void mouseExit (const juce::MouseEvent&) override { repaint(); }
+    juce::Rectangle<int> lengthArea() const { return getLocalBounds().withTrimmedTop (getHeight() / 2); }   // the rest plays the chord
+    juce::String lengthText (int beats) const;
+    void showLengths();
     ChordShaperProcessor& proc; const int index; bool over = false, pressed = false;
 };
 
@@ -187,6 +191,6 @@ private:
     juce::OwnedArray<ButtonAttachment> buttonAttachments;
     juce::OwnedArray<SliderAttachment> sliderAttachments;
     ui::HelpWindow helpWindow { content, helpButton };
-    int lastKeyHash = -1, lastPlaying = -2;
+    int lastKeyHash = -1, lastPlaying = -2, lastBeatsPerBar = 0;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ChordShaperEditor)
 };
