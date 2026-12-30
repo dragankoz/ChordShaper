@@ -5,6 +5,8 @@
 
 namespace theory
 {
+constexpr int maxMelodyChords = 8;             // chords in each version
+
 struct MelodyNote { double start = 0, length = 0; int pitch = 60; };   // in beats
 struct Melody { std::vector<MelodyNote> notes; int beatsPerBar = 4; };
 
