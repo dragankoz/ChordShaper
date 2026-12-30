@@ -336,8 +336,9 @@ MelodyPanel::MelodyPanel (ChordShaperProcessor& p) : proc (p)
     open.onClick = [this]
     {
         chooser = std::make_unique<FileChooser> ("Open a melody", File::getSpecialLocation (File::userDocumentsDirectory), "*.mid;*.midi");
+        SafePointer<MelodyPanel> safe (this);   // not in the capture list: Visual Studio takes "this" there as the outer lambda
         chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles,
-            [safe = SafePointer<MelodyPanel> (this)] (const FileChooser& c) { if (safe != nullptr && c.getResult() != File()) safe->load (c.getResult()); });
+            [safe] (const FileChooser& c) { if (safe != nullptr && c.getResult() != File()) safe->load (c.getResult()); });
     };
     setMouseCursor (MouseCursor::NormalCursor);
 }

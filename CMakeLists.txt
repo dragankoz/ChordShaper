@@ -14,6 +14,9 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
+# Visual Studio: build the C++ runtime in, so the plugin loads on PCs without the Visual C++ Redistributable.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 # Uses a local JUCE if you pass -DJUCE_DIR_LOCAL=path, otherwise downloads it.
 set(JUCE_DIR_LOCAL "" CACHE PATH "Path to a JUCE 7.0.12 checkout")
 if(JUCE_DIR_LOCAL)

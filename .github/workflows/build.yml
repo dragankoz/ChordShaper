@@ -1,35 +1,87 @@
 name: Build
-on: [push, workflow_dispatch]
+
+# Windows builds on every pull request and on main. The Mac build costs about six times
+# as much per minute, so it only runs when ticked under Actions > Build > Run workflow.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  pull_request:
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+    inputs:
+      mac:
+        description: Build the Mac version too
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# A newer push replaces a build that is still running.
+concurrency:
+  group: build-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: Windows, os: windows-latest }
-          - { name: Mac, os: macos-latest }
-    runs-on: ${{ matrix.os }}
+  windows:
+    name: Windows
+    # Builds on the self-hosted runner on Dragan's PC, which uses no Actions credits. Only safe while the
+    # repository is private. To use GitHub's PC instead, set the repository variable WINDOWS_RUNNER to "windows-latest".
+    runs-on: ${{ vars.WINDOWS_RUNNER || 'self-hosted' }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: cmd
     steps:
       - uses: actions/checkout@v4
-      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCHORDSHAPER_TESTS=ON
-      - run: cmake --build build --config Release --parallel 4
-      - name: Run tests
-        shell: bash
+      - name: Find CMake
+        # Visual Studio includes CMake but doesn't put it on the PATH.
         run: |
-          t=$(find build/ChordShaperTests_artefacts -type f \( -name ChordShaperTests -o -name ChordShaperTests.exe \) | head -1)
+          where cmake >nul 2>&1 && exit /b 0
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -find Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe`) do (
+            echo %%~dpi>>"%GITHUB_PATH%"
+            exit /b 0
+          )
+          echo CMake was not found. Install the Visual Studio C++ Build Tools.
+          exit /b 1
+      - name: Configure
+        run: cmake -S . -B build -A x64 -DCHORDSHAPER_TESTS=ON
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+      - name: Run tests
+        run: build\ChordShaperTests_artefacts\Release\ChordShaperTests.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChordShaper-Windows-VST3
+          path: build/ChordShaper_artefacts/Release/VST3/
+          if-no-files-found: error
+          retention-days: 30
+
+  mac:
+    name: Mac
+    if: github.event_name == 'workflow_dispatch' && inputs.mac
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCHORDSHAPER_TESTS=ON
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+      - name: Run tests
+        run: |
+          t=$(find build/ChordShaperTests_artefacts -type f -name ChordShaperTests | head -1)
           "$t"
-      - name: Collect (Mac)
-        if: matrix.name == 'Mac'
+      - name: Collect
         run: |
           mkdir out
           cp -R build/ChordShaper_artefacts/Release/VST3/*.vst3 build/ChordShaper_artefacts/Release/AU/*.component out/
           for p in out/*; do codesign --force --deep -s - "$p"; done
           ditto -c -k out ChordShaper-Mac.zip
-      - name: Collect (Windows)
-        if: matrix.name == 'Windows'
-        shell: pwsh
-        run: Compress-Archive -Path build/ChordShaper_artefacts/Release/VST3/* -DestinationPath ChordShaper-Windows.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: ChordShaper-${{ matrix.name }}
-          path: ChordShaper-*.zip
+          name: ChordShaper-Mac
+          path: ChordShaper-Mac.zip
+          if-no-files-found: error
+          retention-days: 30
