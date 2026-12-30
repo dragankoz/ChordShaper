@@ -62,7 +62,7 @@ set_target_properties(ChordShaperBuildInfo PROPERTIES POSITION_INDEPENDENT_CODE 
 target_include_directories(ChordShaperBuildInfo PRIVATE src)
 add_dependencies(ChordShaperBuildInfo ChordShaperBuildTime)
 
-target_sources(ChordShaper PRIVATE src/PluginProcessor.cpp src/PluginEditor.cpp src/Sketchpad.cpp src/Rhythmpad.cpp)
+target_sources(ChordShaper PRIVATE src/PluginProcessor.cpp src/PluginEditor.cpp src/Builder.cpp src/Sketchpad.cpp src/Rhythmpad.cpp)
 target_include_directories(ChordShaper PUBLIC src)
 target_compile_definitions(ChordShaper PUBLIC
   JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0
@@ -83,7 +83,7 @@ endif()
 option(CHORDSHAPER_TESTS "Build the tests" OFF)
 if(CHORDSHAPER_TESTS)
   juce_add_console_app(ChordShaperTests)
-  target_sources(ChordShaperTests PRIVATE tests/Tests.cpp src/PluginProcessor.cpp src/PluginEditor.cpp src/Sketchpad.cpp src/Rhythmpad.cpp)
+  target_sources(ChordShaperTests PRIVATE tests/Tests.cpp src/PluginProcessor.cpp src/PluginEditor.cpp src/Builder.cpp src/Sketchpad.cpp src/Rhythmpad.cpp)
   target_include_directories(ChordShaperTests PRIVATE src)
   target_compile_definitions(ChordShaperTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_DISPLAY_SPLASH_SCREEN=0 JucePlugin_Name="ChordShaper")
   target_link_libraries(ChordShaperTests PRIVATE ChordShaperData ChordShaperBuildInfo juce::juce_audio_utils juce::juce_recommended_config_flags)

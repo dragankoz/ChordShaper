@@ -682,7 +682,7 @@ int main (int argc, char** argv)
             if (auto* h = dynamic_cast<ui::DragHandle*> (c)) { ++handles; const auto f = h->writeFile(); CHECK (f.existsAsFile() && f.getFileName().startsWith ("Bass-") == h->bassOnly); }
             if (auto* s = dynamic_cast<ui::Slot*> (c); s != nullptr && s->index == 1)
             {
-                ++slots; CHECK (! s->bassArea().intersects (s->removeArea()) && ! s->bassArea().intersects (s->lengthArea()) && s->helpAt (s->bassArea().getCentre()) == help::bassGrip);
+                ++slots; CHECK (! s->bassArea().intersects (s->removeArea()) && ! s->bassArea().intersects (s->lengthArea()) && s->helpAt (s->bassArea().getCentre()) == help::slotBass);
                 CHECK (! s->isInterestedInDragSource ({ "bassslot:0", nullptr, {} }) && s->isInterestedInDragSource ({ "slot:0", nullptr, {} }));
             }
             if (auto* d = dynamic_cast<ui::Pad*> (c)) { ++pads; CHECK (! d->bassArea().intersects (d->addArea()) && d->helpAt (d->bassArea().getCentre()) == help::bassGrip); }
@@ -766,6 +766,84 @@ int main (int argc, char** argv)
         ce->showSketchpad (true); CHECK (box != nullptr && box->isVisible()); ce->showSketchpad (false);
         p.genre = 0; ce->refreshNow(); for (auto* d : pads) CHECK (d->use == 0);
         CHECK (box != nullptr && box->getSelectedId() == 1);
+    }
+
+    // A chosen bass note: names, storage, playing, dragging out, and Build a chord
+    {
+        const auto over = [] (Chord c, int pc) { c.bass = mod12 (pc - c.root); return c; };
+        const auto cm = diatonicChord (0, 1, 0, 0), ab = diatonicChord (0, 1, 5, 0);
+        expect (chordName (over (cm, 5)) + " " + chordName (over (ab, 10)) + " " + chordName (over (cm, 3)) + " " + chordName (over (cm, 0)), "Cm/F Ab/Bb Cm/Eb Cm");
+        expect (chordName (over (diatonicChord (2, 0, 0, 0), 6)) + " " + chordName (over (diatonicChord (9, 1, 0, 0), 8)), "D/F# Am/G#");
+        for (int r = 0; r < 12; ++r) for (int b = 0; b < 12; ++b)
+        {
+            Chord c; c.root = r; c.mask = 0xffffff; c.spelling = defaultSpelling (r); c.bass = b;
+            const auto d = Chord::unpack (c.pack()); CHECK (d == c && d.spelling.letter == c.spelling.letter && d.spelling.acc == c.spelling.acc && (juce::int64) c.pack() > 0);
+            const auto s = bassSpelling (c); CHECK (mod12 (letterPc (s.letter) + s.acc) == mod12 (r + b));
+        }
+        {   // every shape has a name of its own, and custom notes get sensible ones
+            std::set<std::string> names; for (auto m : builderShapes()) names.insert (suffix (m)); CHECK (names.size() == 36 && builderShapes().size() == 36);
+            expect (suffix (maskOf ({0,4})) + " " + suffix (maskOf ({0,3})) + " " + suffix (maskOf ({0,16,19})) + " " + suffix (maskOf ({0,12,15,19,22})) + " " + suffix (maskOf ({0,3,7,10,17})) + " " + suffix (maskOf ({0,4,5,7})), "(no5) m(no5)  m7 m711 add11");
+            for (uint32_t m = 1; m < (1u << 24); m += 2 * 37) { const auto n = suffix (m); if (n.size() > 60) { CHECK (false); break; } }
+        }
+
+        ChordShaperProcessor p; p.setChoice ("human", 0); p.setChoice ("rhythm", 0); p.prepareToPlay (44100, 512);
+        juce::AudioBuffer<float> buf (2, 512);
+        const auto block = [&] { juce::MidiBuffer m; p.processBlock (buf, m); };
+        const auto sounding = [&] { Notes r; for (int n = 0; n < 128; ++n) if (p.sounding[(size_t) n]) r.push_back (n); return r; };
+        const auto fileNotes = [] (const juce::MidiFile& f) { Notes r; for (auto* e : *f.getTrack (0)) if (e->message.isNoteOn()) r.push_back (e->message.getNoteNumber()); return r; };
+        p.setSlot (0, over (cm, 5)); p.setSlot (1, over (ab, 5)); p.setSlot (2, over (diatonicChord (0, 1, 6, 0), 5)); p.setSlot (3, cm);
+        CHECK ((fileNotes (p.createBassMidiFile()) == Notes { 41, 41, 41, 36 }));                  // one F held under changing chords
+        for (int bass : { 1, 0 }) { p.setChoice ("bass", bass); CHECK ((fileNotes (p.createSlotBassMidiFile (0)) == Notes { 41 })); CHECK (p.slotNotes (0).bass.empty() == (bass == 0)); }
+        p.setChoice ("bass", 1); p.audition (p.getSlot (0)); block(); CHECK (! sounding().empty() && sounding().front() == 41 && sounding().size() == 4); p.stopAudition(); block(); CHECK (sounding().empty());
+        p.setChoice ("rhythm", 1); p.auditionSlot (0, true); block(); CHECK (! sounding().empty() && sounding().front() == 41); p.stopAudition(); block(); CHECK (sounding().empty());
+
+        // saved and loaded, and a set from before there was a bass note
+        juce::MemoryBlock mb; p.getStateInformation (mb);
+        { ChordShaperProcessor q; q.setStateInformation (mb.getData(), (int) mb.getSize()); CHECK (q.progressionName() == p.progressionName() && q.getSlot (0).bassPc() == 5); expect (q.progressionName().toStdString(), "Cm/F Ab/F Bb/F Cm"); }
+        auto xml = juce::AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize());
+        const auto old = [] (int root, uint32_t mask, int letter, int acc) { return juce::String ((juce::int64) ((uint64_t) mask | ((uint64_t) root << 24) | ((uint64_t) letter << 28) | ((uint64_t) (acc + 1) << 31))); };
+        xml->setAttribute ("slots", old (8, 0x91, 5, -1) + ":8," + old (0, 0x489, 0, 0) + ":4," + old (6, 0x91, 3, 1) + ":4");
+        juce::AudioProcessor::copyXmlToBinary (*xml, mb);
+        { ChordShaperProcessor q; q.setStateInformation (mb.getData(), (int) mb.getSize()); expect (q.progressionName().toStdString(), "Ab Cm7 F#"); for (int i = 0; i < 3; ++i) CHECK (q.getSlot (i).bass == 0); }
+
+        // the panel, with real clicks
+        p.setChoice ("key", 0); p.setChoice ("scale", 1); p.setChoice ("smooth", 0); for (int i = 0; i < 16; ++i) p.setSlot (i, {});
+        std::unique_ptr<juce::AudioProcessorEditor> e (p.createEditor()); auto* ce = static_cast<ChordShaperEditor*> (e.get()); auto& b = ce->getBuilder();
+        const auto mouse = [] (juce::Component& c, juce::Point<int> at)
+        {
+            const auto now = juce::Time::getCurrentTime();
+            return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at.toFloat(), juce::ModifierKeys::leftButtonModifier, 1.0f, 0, 0, 0, 0, &c, &c, now, at.toFloat(), now, 1, false);
+        };
+        const auto click = [&] (juce::Rectangle<int> r) { const auto ev = mouse (b, r.getCentre()); b.mouseDown (ev); block(); const auto s = sounding(); b.mouseUp (ev); block(); CHECK (sounding().empty()); return s; };
+        const auto name = [&] { return chordName (b.chord); };
+        const auto key = [&] (int k) { auto r = ui::Builder::keyArea (k); return r.removeFromBottom (12).toNearestInt(); };
+        CHECK (! b.isVisible()); ce->showBuilder (true); ce->refreshNow(); CHECK (b.isVisible()); expect (name(), "Cm");
+        for (int i = 0; i < 12; ++i) for (int j = 0; j < 12; ++j) CHECK (! b.rootArea (i).intersects (b.shapeArea (j)) && ! b.shapeArea (24 + i).toFloat().intersects (b.keyArea (j)) && ! b.bassArea (i).toFloat().intersects (b.keyArea (j)));
+        { const auto s = click (b.bassArea (5)); expect (name(), "Cm/F"); CHECK (! s.empty() && s.front() == 41); }
+        click (b.rootArea (8)); expect (name(), "Ab" + std::string ("m/F")); click (b.shapeArea (0)); expect (name(), "Ab/F");        // the bass stays where it is
+        click (b.rootArea (5)); expect (name(), "F"); click (b.rootArea (0)); expect (name(), "C");                                    // until it is the root
+        click (b.rootArea (9)); click (b.shapeArea (13)); expect (name(), "Am7");                                                     // any type on any root
+        click (key (9 + 14)); expect (name(), "Am9"); click (key (9 + 14)); expect (name(), "Am7"); click (key (9)); expect (name(), "Am7");
+        click (key (4)); expect (name(), "Am7(no5)"); click (key (4)); expect (name(), "Am7");                                          // E below the root is the fifth
+        for (int k = 0; k < 36; ++k) { CHECK (b.keyAt (key (k).getCentre()) == k); click (key (k)); CHECK ((b.chord.mask & 1u) != 0 && (int) b.chord.intervals().size() <= b.maxNotes); }
+        for (int shape = 0; shape < 36; ++shape) for (int voicing = 0; voicing < 5; ++voicing) { p.setChoice ("voicing", voicing); const auto s = click (b.shapeArea (shape)); CHECK (s.size() >= 3); if (s.front() % 12 != 9) CHECK (false); }
+        p.setChoice ("voicing", 0);
+        b.setRoot (0); b.setShape (builderShapes()[1]); b.setBass (5); b.tick(); expect (b.add.getButtonText().toStdString(), "Add to slot 1"); CHECK (! b.replace.isEnabled());
+        b.add.onClick(); b.setRoot (8); b.setShape (builderShapes()[0]); b.add.onClick(); expect (p.progressionName().toStdString(), "Cm/F Ab/F"); CHECK (ce->highlighted == 1 && b.slot == 1);
+        ce->highlight (0); expect (name(), "Cm/F"); expect (b.replace.getButtonText().toStdString(), "Replace slot 1"); b.setBass (10); b.replace.onClick(); expect (p.progressionName().toStdString(), "Cm/Bb Ab/F");
+        p.setSlotBass (0, 7); ce->refreshNow(); expect (name(), "Cm/G");                                                             // changed on the slot itself
+        for (auto* c : ce->getContent().getChildren()) if (auto* s = dynamic_cast<ui::Slot*> (c); s != nullptr && s->index == 1) { s->chooseBass (0); block(); CHECK (! sounding().empty() && sounding().front() == 44); p.stopAudition(); block(); }
+        expect (p.progressionName().toStdString(), "Cm/G Ab");
+        { const auto f = ui::writeMidiFile (p.createSlotMidiFile (0), "Cm/G Ab"); CHECK (f.getFileName() == "Cm_G-Ab.mid" && f.existsAsFile()); }
+        p.setSlot (0, {}); ce->refreshNow(); CHECK (b.slot == -1 && ! b.replace.isEnabled());
+        for (int i = 0; i < 16; ++i) p.setSlot (i, cm); ce->refreshNow(); CHECK (! b.add.isEnabled()); b.add.onClick();
+        ce->showMelody (true); CHECK (! b.isVisible()); ce->showBuilder (true); CHECK (! ce->getMelodyPanel().isVisible()); ce->showSketchpad (true); CHECK (! b.isVisible());
+        p.setSlotBass (15, 5); ce->getSketchpad().select (15); ce->getSketchpad().tick(); p.setSlotBass (3, 5); ce->getSketchpad().select (3); ce->getSketchpad().tick();
+        ce->showSketchpad (false);
+        {   // nothing in the row under the pads overlaps
+            std::vector<juce::Rectangle<int>> row; for (auto* c : ce->getContent().getChildren()) if (c->isVisible() && c->getY() == 410) row.push_back (c->getBounds());
+            CHECK (row.size() == 9); for (size_t i = 0; i < row.size(); ++i) for (size_t j = 0; j < i; ++j) CHECK (! row[i].intersects (row[j]));
+        }
     }
 
     // Sketchpad on screen: picking, going back, cutting, gaps, a full progression, genres
@@ -980,6 +1058,11 @@ int main (int argc, char** argv)
         {
             p.setChoice ("key", 0); p.setChoice ("scale", 1); p.setChoice ("type", 0); p.setChoice ("smooth", 1); p.loadProgression (6); p.genre = genreNamed (argv[3]);
             p.setChoice ("exotic", juce::SystemStats::getEnvironmentVariable ("EXOTIC", "0").getIntValue());
+        }
+        if (argc > 2 && juce::String (argv[2]) == "build")                                                 // out.png build
+        {
+            p.preview = false; p.processBlock (buf, m0); p.setChoice ("key", 0); p.setChoice ("scale", 1); p.setChoice ("type", 0); p.loadProgression (7);
+            for (int i = 0; i < 3; ++i) p.setSlotBass (i, 5 - p.getSlot (i).root); ce->highlight (0); ce->showBuilder (true);
         }
         if (argc > 2 && juce::String (argv[2]) == "sketch")          // out.png sketch <number of chords, 0 to 16> <which one is open> [genre name]
         {

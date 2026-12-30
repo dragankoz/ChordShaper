@@ -52,7 +52,7 @@ inline const char* const inversions[] {
 inline const char* const inversionOff = " Smooth is choosing the inversion now. Turn Smooth off to pick it yourself.";
 inline const char* const octave    = "Octave\nMoves all the chords up or down by whole octaves. 0 is the normal position.";
 inline const char* const smooth    = "Smooth\nPicks the inversion closest to the previous chord, so the notes move as little as possible. Turn it off to choose the inversion yourself.";
-inline const char* const bass      = "Bass note\nAdds the chord's root note underneath.";
+inline const char* const bass      = "Bass note\nAdds a low note underneath each chord. It is the chord's root, unless you chose another one for that chord.";
 inline const char* const keys      = "Trigger keys\nLets your keyboard play slots from {slots}, chords from {chords} and melody from {melody} up. Turn it off to pass notes straight through.";
 inline const char* const slotKeys  = "Slots from C1\nStarts the 16 slot keys at C1 instead of C0, for keyboards that don't reach C0. C1 is the leftmost key of a 49-key keyboard. Chord and melody keys move up an octave to make room. Needs Trigger keys on.";
 inline const char* const strum     = "Strum\nPlays the notes of each chord one after another, like a guitar. Further right is slower, up to 80 ms between notes.";
@@ -66,13 +66,25 @@ inline const char* const presets   = "Progressions\nFills the slots with a ready
 inline const char* const clear     = "Clear\nEmpties all 16 slots.";
 inline const char* const fromMelody = "Chords from melody\nMakes eight chord versions that fit a melody. You can also drop a .mid file anywhere on this window.";
 inline const char* const handle    = "Drag chords\nDrag this onto a MIDI track to make a clip of the whole progression with its rhythm, or click it to save a .mid file. Use a track without ChordShaper on it, or turn off Trigger keys there.";
-inline const char* const bassHandle = "Drag bass\nDrag this onto a bass track to make a clip of only the root note of each chord, or click it to save a .mid file. It follows the bass row in RhythmShaper while Rhythm is on. Turn off Bass note if you don't want those notes in the chords as well.";
+inline const char* const bassHandle = "Drag bass\nDrag this onto a bass track to make a clip of only the bass note of each chord, or click it to save a .mid file. It follows the bass row in RhythmShaper while Rhythm is on. Turn off Bass note if you don't want those notes in the chords as well.";
 inline const char* const bassGrip  = "Bass\nDrag from here onto a bass track to make a clip of only this chord's root note.";
+inline const char* const slotBass  = "Bass\nClick to choose which note goes under this chord, such as Cm/F. Drag from here onto a bass track to make a clip of only the bass note.";
 inline const char* const slotEmpty = "Empty slot\nDrag a chord here, or press + on a chord. The slots play from left to right, the top row first.";
-inline const char* const slot      = "Progression slot\nClick the top half to hear it. Delete then removes it. Drag it to another slot to swap them, or onto a MIDI track to make a clip.";
+inline const char* const slot      = "Progression slot\nClick the top half to hear it. Delete then removes it. Drag it to another slot to swap them, or onto a MIDI track to make a clip. Right-click to change its bass note.";
 inline const char* const slotShorter = "Shorter\nMakes this chord one bar shorter. Right-click to pick any length, including single beats.";
 inline const char* const slotLonger = "Longer\nMakes this chord one bar longer. Right-click to pick any length, including single beats.";
 inline const char* const slotRemove = "Remove\nEmpties this slot.";
+
+// Build a chord
+inline const char* const buildChord = "Build a chord\nMake any chord: pick its root, its type or its notes, and its bass note.";
+inline const char* const builderName = "Your chord\nClick to hear it, or drag it into a slot or onto a MIDI track. After the / is the bass note, if it isn't the root.";
+inline const char* const builderRoot = "Root\nThe note the chord is built on. Changing it moves the whole chord, but a bass note you chose stays where it is.";
+inline const char* const builderShape = "Type\nThe usual chord shapes. Pick one to start from, then change its notes below if you like.";
+inline const char* const builderNotes = "Notes\nClick keys to add or take away notes. The root always stays. Voicing and Smooth decide which octave each note is played in.";
+inline const char* const builderBass = "Bass\nThe low note under the chord. Keep the same one under several chords for a classic progressive house move. It is heard while Bass note is on, and Drag bass always uses it.";
+inline const char* const builderAdd = "Add\nPuts this chord in the first empty slot.";
+inline const char* const builderReplace = "Replace\nPuts this chord in the slot you clicked last, instead of the one there. Click a slot below to change its chord here.";
+inline const char* const builderClose = "Close\nGoes back to the chord pads. Chords you have added stay in their slots.";
 
 // Sketchpad
 inline const char* const sketchpad = "ProgressionShaper\nBuild a progression one chord at a time. Pick a chord, and the ones that could follow it fan out for you to try.";

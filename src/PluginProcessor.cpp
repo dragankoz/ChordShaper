@@ -647,6 +647,7 @@ void ChordShaperProcessor::handleNoteOn (int note, float velocity, int t, bool p
             {
                 pcs = 0;
                 for (int i = 0; i < 24; ++i) if (c.mask & (1u << i)) pcs |= 1u << theory::mod12 (c.root + i);
+                pcs |= 1u << c.bassPc();
             }
         }
         n = theory::snapTo (note, pcs);

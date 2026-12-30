@@ -23,7 +23,7 @@ Monitor In mutes clips on that track. If you drag chords onto the synth's track 
 
 ## Drag chords into Live
 - "Drag chords" makes a clip of the whole progression. You can also drag a single pad or slot.
-- "Drag bass" makes a clip of only the root note of each chord, for a separate bass track. For one chord, point at a pad or slot and drag from the "Bass" corner that appears.
+- "Drag bass" makes a clip of only the bass note of each chord, for a separate bass track. For one chord, point at a pad or slot and drag from the "Bass" corner that appears.
 - The bass follows the bass row in RhythmShaper. With Rhythm off, or a rhythm that has no bass hits, each root is one long note.
 - To keep the bass out of the chord clips, turn Bass note off. "Drag bass" still works.
 - Drop it on your synth's track, or on the ChordShaper track itself. Chords in a clip are played as written there and don't trigger other chords.
@@ -56,6 +56,15 @@ Click a chord slot on any of the three screens and press Delete (or Backspace). 
 ## Genre and Exotic chords
 - **Genre** on the ChordShaper tab marks the chords that style uses. An outline and "Often" mean a lot, a dot means sometimes. It is the same genre as on the other two tabs, and here it changes nothing else. The marks are hidden while an Exotic type is on.
 - **Exotic**, beside sus4, puts one of ten fixed shapes (aug, dim7, 7#9 and so on) on every pad, whatever the scale. Pick a normal chord type to go back. ProgressionShaper's own suggestions keep to the normal type.
+
+## Build a chord
+"Build a chord" on the ChordShaper tab makes any chord, in or out of the key.
+- Pick a root, a type and a bass note. To change single notes, click them on the keyboard there. The root always stays.
+- "Add to slot" puts it in the first empty slot, or drag the chord's name into a slot or onto a MIDI track. Click a slot to open its chord, then "Replace slot" to change it.
+- When you change the root, a bass note you chose stays where it is, so you can hold one bass note under changing chords.
+
+## Change a chord's bass note
+Point at a chord's slot on any screen and click its "Bass" corner, or right-click the top half. The name then shows both, such as Cm/F. It is heard while Bass note is on, and "Drag bass" always uses it.
 
 ## ProgressionShaper
 Build a progression one chord at a time, on the second tab at the top.

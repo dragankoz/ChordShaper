@@ -23,6 +23,7 @@ ChordShaper is Dragan Kocovski's chord-writing plugin, similar in basic function
 | Exported clips playing correctly on the plugin's own track | Fixed in the latest build. Passed automated tests, not yet tried in Live |
 | ProgressionShaper and 16 slots | Built. Covered by automated tests, not yet tried in Live |
 | RhythmShaper: rhythms and arps | Built. Covered by automated tests, not yet tried in Live |
+| Build a chord, and bass notes other than the root | Built. Covered by automated tests, not yet tried in Live |
 | Mac version | Not built or tested |
 | Installer and code signing | Not started |
 

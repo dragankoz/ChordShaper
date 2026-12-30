@@ -24,6 +24,7 @@ void drawBox (juce::Graphics&, juce::Rectangle<float>, juce::Colour fill, float 
 juce::Rectangle<float> slim (juce::Rectangle<int>);                // where a control's box is drawn, a little less high than the area it can be clicked in
 juce::Font font (float size, bool bold = false);
 juce::Colour degreeColour (int degree);
+juce::File writeMidiFile (const juce::MidiFile&, const juce::String& name);   // in the temp folder
 void drawOptions (juce::Graphics&, juce::Rectangle<int>, const juce::StringArray&, int selected, bool enabled);
 
 struct Look : juce::LookAndFeel_V4
@@ -129,6 +130,8 @@ struct Slot : juce::Component, juce::DragAndDropTarget, HelpArea
     juce::Rectangle<int> plusArea() const { return lengthArea().withTrimmedLeft (compact ? getWidth() - 24 : getWidth() / 2); }
     juce::String lengthText (int beats) const;
     void showLengths();
+    void showBass();
+    void chooseBass (int semitones);                               // above the chord's root
     ChordShaperProcessor& proc; const int index; const bool compact; bool over = false, pressed = false, selected = false, bassOnly = false;
     std::function<void()> onSelect;                                // Sketchpad and Rhythmpad: a click opens the chord instead of only playing it
     std::function<void()> onHighlight;                             // the main screen: a click also marks the slot, for the Delete key
@@ -211,6 +214,45 @@ struct MelodyPanel : juce::Component, HelpArea
     theory::Melody melody;
     std::unique_ptr<juce::FileChooser> chooser;
     unsigned seed = 0; int selected = -1, hover = -1, keyHash = -1;
+};
+
+// Build a chord: any root, any shape or notes, and any bass note. Covers the chord pads while it is open.
+struct Builder : juce::Component, HelpArea
+{
+    static constexpr int top = 58, gridX = 108, gridW = 852, maxNotes = 10;
+    explicit Builder (ChordShaperProcessor&);
+    juce::String helpAt (juce::Point<int>) const override;
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void start (int slot);                                         // on that slot's chord, or the key's own if there is none
+    void open (int slot);                                          // the slot that Replace changes, or -1. Shows its chord
+    void tick();
+    void setRoot (int pc);                                         // moves the shape. A chosen bass note stays where it is
+    void setShape (uint32_t mask) { chord.mask = mask; repaint(); }
+    void toggleNote (int interval);
+    void setBass (int pc) { chord.bass = theory::mod12 (pc - chord.root); repaint(); }
+    void putIn (int slot);
+    static juce::Rectangle<int> cell (int i, int y, int h) { const int a = gridX + i * gridW / 12, b = gridX + (i + 1) * gridW / 12; return { a, y, b - a, h }; }
+    static juce::Rectangle<int> nameArea() { return { gridX, 8, 210, 46 }; }
+    static juce::Rectangle<int> rootArea (int pc) { return cell (pc, 64, 28); }
+    static juce::Rectangle<int> shapeArea (int i) { return cell (i % 12, 102 + i / 12 * 29, 28); }
+    static juce::Rectangle<float> keyArea (int key);               // three octaves from C, so any root has two octaves above it
+    static juce::Rectangle<int> bassArea (int pc) { return cell (pc, 296, 28); }
+    int intervalOf (int key) const { const int i = key - chord.root; return i < 0 ? i + 12 : i > 23 ? i - 12 : i; }   // keys out of reach count as the same note in reach
+    int keyAt (juce::Point<int>) const;                            // or -1
+
+    ChordShaperProcessor& proc;
+    theory::Chord chord;
+    int slot = -1;
+    juce::TextButton add, replace, close { "Close" };
+    std::function<void (int)> onSlot;                              // a chord was put there
+
+private:
+    juce::uint64 seen = 0;                                         // the slot's chord when it was last read
+    bool pressed = false, onName = false;
 };
 
 // Sketchpad: pick a chord and the ones that could follow fan out to the right. It edits the same slots as the main screen,
@@ -360,6 +402,8 @@ public:
     bool isInterestedInFileDrag (const juce::StringArray& f) override { return f.size() == 1 && juce::File (f[0]).hasFileExtension ("mid;midi"); }
     void filesDropped (const juce::StringArray& f, int, int) override { showMelody (true); melodyPanel.load (juce::File (f[0])); }
     void showMelody (bool);
+    void showBuilder (bool);
+    ui::Builder& getBuilder() { return builder; }
     void showSketchpad (bool);
     void showRhythmpad (bool);
     ui::Rhythmpad& getRhythmpad() { return rhythmpad; }
@@ -402,7 +446,7 @@ private:
     ui::Tabs tabs;
     juce::ComboBox key, scale, sound, melody, genre;
     juce::TextButton detect { "Detect key" }, play { "Play" }, sync { "Follow Live" }, presets { "Progressions" }, clear { "Clear" },
-                     smooth { "Smooth" }, bass { "Bass note" }, keys { "Trigger keys" }, slotKeys { "Slots from C1" }, fromMelody { "Chords from melody" }, helpButton { "Help" },
+                     smooth { "Smooth" }, bass { "Bass note" }, keys { "Trigger keys" }, slotKeys { "Slots from C1" }, fromMelody { "Chords from melody" }, build { "Build a chord" }, helpButton { "Help" },
                      rhythm { "Rhythm on" }, exotic { "Exotic" }, drums { "Practice drums" };
     juce::Slider volume, strum, human;
     ui::Segments type, voicing, inversion, octave;
@@ -411,6 +455,7 @@ private:
     ui::DragHandle handle, bassHandle;
     ui::Keyboard keyboard;
     ui::MelodyPanel melodyPanel;
+    ui::Builder builder;
     ui::Sketchpad sketchpad;
     ui::Rhythmpad rhythmpad;
     juce::OwnedArray<ComboAttachment> comboAttachments;

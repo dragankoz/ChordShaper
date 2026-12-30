@@ -61,6 +61,8 @@ public:
 
     theory::Chord getSlot (int i) const { return theory::Chord::unpack (slots[(size_t) i].load()); }
     void setSlot (int i, const theory::Chord&);                             // emptying a slot also drops its own rhythm
+    void setSlotBass (int i, int semitones) { if (auto c = getSlot (i); c.valid()) { c.bass = theory::mod12 (semitones); setSlot (i, c); } }   // above the chord's root
+    int  firstEmptySlot() const { for (int i = 0; i < numSlots; ++i) if (! getSlot (i).valid()) return i; return -1; }
     void swapSlots (int a, int b);
     int  getBeats (int i) const { return beats[(size_t) i].load(); }
     void setBeats (int i, int b) { beats[(size_t) i] = juce::jlimit (1, 32, b); slotsChanged(); }
@@ -80,7 +82,7 @@ public:
     juce::MidiFile createMidiFile() const { return progressionMidi (false); }                                      // the whole progression
     juce::MidiFile createMidiFile (const theory::Chord& c, int numBeats) const { return chordMidi (c, numBeats, false); }  // one chord, held
     juce::MidiFile createSlotMidiFile (int slot) const { return slotMidi (slot, false); }                          // one slot, voiced as in the progression
-    // Only each chord's root, for a separate bass track. The same whether or not the Bass note button is on.
+    // Only each chord's bass note, for a separate bass track. The same whether or not the Bass note button is on.
     juce::MidiFile createBassMidiFile() const { return progressionMidi (true); }
     juce::MidiFile createBassMidiFile (const theory::Chord& c, int numBeats) const { return chordMidi (c, numBeats, true); }
     juce::MidiFile createSlotBassMidiFile (int slot) const { return slotMidi (slot, true); }
