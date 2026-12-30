@@ -449,7 +449,17 @@ String Keyboard::helpAt (Point<int> p) const
     const auto& z = proc.keyLayout();
     return keyHelp (n >= z.melodyLow ? help::keyMelody
                   : n >= z.padLow && n <= z.padHigh ? help::keyChords
-                  : n >= z.slotLow && n <= z.slotHigh ? (z.slotHigh - z.slotLow >= 8 ? help::keySlots16 : help::keySlots) : help::keyboard, z);
+                  : n >= z.slotLow && n <= z.slotHigh ? help::keySlots : help::keyboard, z);
+}
+// Slot and chord keys light only when pressed: the notes they play would look like wrong keys lighting up.
+Keyboard::Light Keyboard::lightOf (int n) const
+{
+    if (proc.pressed[(size_t) n].load()) return pressed;
+    if (! proc.sounding[(size_t) n].load()) return off;
+    if (proc.choice ("keys") == 0 || proc.listening) return playing;
+    if (n < proc.keyLayout().melodyLow) return off;
+    for (int i = jmax (0, n - 3); i <= jmin (127, n + 3); ++i) if (proc.pressed[(size_t) i].load()) return off;   // a pressed key that was moved to fit the scale
+    return playing;
 }
 void Keyboard::paint (Graphics& g)
 {
@@ -464,7 +474,7 @@ void Keyboard::paint (Graphics& g)
     if (trig)
     {
         const auto& z = proc.keyLayout();
-        zone (z.slotLow, z.slotHigh, "Slots 1-" + String (z.slotHigh - z.slotLow + 1), moving);
+        zone (z.slotLow, z.slotHigh, "Slots 1-16", moving);
         zone (z.padLow, z.padHigh, "Chords", stable);
         zone (z.melodyLow, high, "Melody", now.dim);
     }
@@ -473,8 +483,9 @@ void Keyboard::paint (Graphics& g)
         {
             if (isBlack (n) != (black == 1)) continue;
             const auto r = keyBounds (n).reduced (0.75f, 0);
-            const bool on = proc.sounding[(size_t) n].load() || proc.pressed[(size_t) n].load();
-            g.setColour (on ? tense : black ? now.blackKey : now.whiteKey);
+            const auto light = lightOf (n);
+            const bool on = light != off;
+            g.setColour (light == pressed ? tense : light == playing ? stable : black ? now.blackKey : now.whiteKey);
             g.fillRect (r);
             if (! black || on) { g.setColour (now.frame.withAlpha (black ? 1.0f : 0.5f)); g.drawRect (r, 0.75f); }
             if (n % 12 == 0)
@@ -850,7 +861,7 @@ String ChordShaperEditor::Content::helpAt (Point<int> p) const
     return {};
 }
 
-// These name the keys to press, which depend on the 16 slot keys button.
+// These name the keys to press, which depend on the Slots from C1 button.
 void ChordShaperEditor::updateKeyHelp()
 {
     keys.setTooltip (ui::keyHelp (help::keys, proc.keyLayout()));

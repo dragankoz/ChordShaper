@@ -122,10 +122,10 @@ static void rhythmTests()
             for (const auto end = now + (juce::int64) (beats * 22050); now < end; m.clear()) { juce::AudioBuffer<float> b (2, 100); p.processBlock (b, m); for (auto x : m) { const auto q = x.getMessage(); if (q.isNoteOnOrOff()) { ev.push_back ({ now + x.samplePosition, q.getNoteNumber(), q.isNoteOn() }); open[q.getNoteNumber()] += q.isNoteOn() ? 1 : -1; } } now += 100; if (h.playing) h.ppq += 100 * h.bpm / 60 / 44100; } };
         const auto hits = [&] (int note) { std::vector<double> v; for (auto& e : ev) if (e.on && e.note == note) v.push_back ((double) e.t / 22050); return v; };
         const auto silent = [&] { for (auto& o : open) if (o.second != 0) return false; return true; };
-        run (36, true, 6.5); { const auto v = hits (67); CHECK (v.size() == 7); for (size_t i = 0; i < v.size(); ++i) CHECK (std::abs (v[i] - (double) i) < 0.001); } CHECK (hits (36).size() == 2);   // the bass once a bar
-        run (36, false, 0.1); CHECK (silent()); run (-1, false, 2); CHECK (silent());
-        ev.clear(); now = 0; h.playing = true; h.ppq = 0.3; run (-1, false, 0.2); const double start = (double) now / 22050; run (36, true, 4); { const auto v = hits (67); CHECK (v.size() == 5); for (size_t i = 1; i < v.size(); ++i) CHECK (std::abs (v[i] + 0.3 - (double) i) < 0.003); CHECK (std::abs (v[0] - start) < 0.003); }
-        p.setChoice ("rhythm", 0); ev.clear(); run (-1, false, 3); CHECK (hits (67).size() == 1 && ! silent()); p.setChoice ("rhythm", 1); run (-1, false, 1); run (36, false, 0.1); CHECK (silent()); h.playing = false;
+        run (24, true, 6.5); { const auto v = hits (67); CHECK (v.size() == 7); for (size_t i = 0; i < v.size(); ++i) CHECK (std::abs (v[i] - (double) i) < 0.001); } CHECK (hits (36).size() == 2);   // the bass once a bar
+        run (24, false, 0.1); CHECK (silent()); run (-1, false, 2); CHECK (silent());
+        ev.clear(); now = 0; h.playing = true; h.ppq = 0.3; run (-1, false, 0.2); const double start = (double) now / 22050; run (24, true, 4); { const auto v = hits (67); CHECK (v.size() == 5); for (size_t i = 1; i < v.size(); ++i) CHECK (std::abs (v[i] + 0.3 - (double) i) < 0.003); CHECK (std::abs (v[0] - start) < 0.003); }
+        p.setChoice ("rhythm", 0); ev.clear(); run (-1, false, 3); CHECK (hits (67).size() == 1 && ! silent()); p.setChoice ("rhythm", 1); run (-1, false, 1); run (24, false, 0.1); CHECK (silent()); h.playing = false;
         p.auditionSlot (1, true); run (-1, false, 2.5); CHECK (p.rhythmSlot == 1); CHECK (! silent()); p.stopAudition(); run (-1, false, 0.1); CHECK (silent() && p.rhythmSlot == -1);
         p.setSlot (5, p.getSlot (0)); p.setRhythm (5, makeRhythm (rhythmGenres()[1].arps[0])); p.swapSlots (5, 2); CHECK (p.hasOwnRhythm (2) && ! p.hasOwnRhythm (5) && p.getSlot (2) == p.getSlot (0)); p.setSlot (2, {}); CHECK (! p.hasOwnRhythm (2));
 
@@ -133,7 +133,7 @@ static void rhythmTests()
         std::mt19937 rng (9); p.setChoice ("sync", 1); p.setChoice ("strum", 40); p.setChoice ("human", 60); std::set<int> down; bool bad = false;
         for (int i = 0; i < 2500; ++i)
         {
-            const int slot = (int) (rng() % 5) - 1, key = 36 + (int) (rng() % 8);
+            const int slot = (int) (rng() % 5) - 1, key = 24 + (int) (rng() % 8);
             switch (rng() % 12)
             {
                 case 0: p.setRhythm (slot, all[rng() % all.size()]); break;
@@ -309,10 +309,15 @@ int main (int argc, char** argv)
             const auto r = k.keyBounds (n);
             return img.getPixelAt (juce::roundToInt (r.getCentreX()), juce::roundToInt (r.getY() + 25)) == ui::tense; };
         for (int sixteen = 0; sixteen < 2; ++sixteen)
-        for (int n = 36; n <= 84; ++n)
+        for (int n = 24; n <= 96; ++n)
         {
             p.setChoice ("slotkeys", sixteen); CHECK (! lit (n));
             send (juce::MidiMessage::noteOn (1, n, 0.8f)); CHECK (lit (n));
+            for (int other = 24; other <= 96; ++other)              // nothing beside it, and nothing else among the slot and chord keys
+            {
+                const auto light = k.lightOf (other); if (other == n) continue;
+                CHECK (light != ui::Keyboard::pressed); if (std::abs (other - n) <= 2 || other < p.keyLayout().melodyLow) CHECK (light == ui::Keyboard::off);
+            }
             send (juce::MidiMessage::noteOff (1, n));      CHECK (! lit (n));
         }
         send (juce::MidiMessage::noteOn (1, 49, 0.8f)); send (juce::MidiMessage::allNotesOff (1)); CHECK (! lit (49));
@@ -478,7 +483,7 @@ int main (int argc, char** argv)
         CHECK (q.genre == genreNamed ("UK garage") && q.showSketchpad && q.getSlot (15) == p.getSlot (15) && q.getBeats (9) == 2);
     }
 
-    // 16 slot keys: every slot has a key from C1, and the chord and melody keys move up an octave
+    // Slot keys: every slot has a key from C0, or from C1 with the chord and melody keys an octave up
     {
         ChordShaperProcessor p; p.setChoice ("human", 0); p.setChoice ("smooth", 0); p.prepareToPlay (44100, 512);
         juce::AudioBuffer<float> buf (2, 512);
@@ -488,8 +493,8 @@ int main (int argc, char** argv)
         const auto fileNotes = [&] (int slot) { Notes r; const auto f = p.createSlotMidiFile (slot); for (auto* e : *f.getTrack (0)) if (e->message.isNoteOn()) r.push_back (e->message.getNoteNumber()); std::sort (r.begin(), r.end()); return r; };
         for (int i = 0; i < 16; ++i) p.setSlot (i, gridChord (i / 7, 0, 0, i % 7, 0));
         CHECK (p.choice ("slotkeys") == 0);
-        for (int i = 0; i < 8; ++i) CHECK (play (36 + i) == fileNotes (i));
-        for (int n = 44; n < 48; ++n) CHECK (play (n).empty());
+        for (int i = 0; i < 16; ++i) CHECK (play (24 + i) == fileNotes (i));
+        for (int n = 40; n < 48; ++n) CHECK (play (n).empty());
         std::vector<Notes> chords; for (int n = 48; n < 60; ++n) { chords.push_back (play (n)); CHECK (chords.back().size() >= 4); }
         CHECK ((play (61) == Notes { 60 }));
 
@@ -497,8 +502,8 @@ int main (int argc, char** argv)
         ui::Keyboard k (p); k.setSize (940, 76);
         const auto keyTip = [&] (int n) { return k.helpAt (k.keyBounds (n).getCentre().toInt()).upToFirstOccurrenceOf ("\n", false, false).toStdString(); };
         const auto tip = [&] (int x, int y) { ce->refreshNow(); return ui::helpFor (&ce->getContent(), { x, y }) + ui::helpFor (ce->getContent().getComponentAt (x, y), {}); };
-        expect (keyTip (43), "Slot keys, C1 to G1"); expect (keyTip (59), "Chord keys, C2 to B2"); expect (keyTip (60), "Melody keys, C3 and up");
-        CHECK (tip (900, 340).contains ("slots from C1 to G1, chords from C2 to B2 and melody from C3 up")); CHECK (tip (600, 380).contains ("from C3 up"));
+        expect (keyTip (24), "Slot keys, C0 to D#1"); expect (keyTip (39), "Slot keys, C0 to D#1"); expect (keyTip (40), "Keyboard"); expect (keyTip (59), "Chord keys, C2 to B2"); expect (keyTip (60), "Melody keys, C3 and up");
+        CHECK (tip (900, 340).contains ("slots from C0 to D#1, chords from C2 to B2 and melody from C3 up")); CHECK (tip (600, 380).contains ("from C3 up"));
 
         p.setChoice ("slotkeys", 1);
         for (int i = 0; i < 16; ++i) CHECK (play (36 + i) == fileNotes (i));
@@ -515,7 +520,7 @@ int main (int argc, char** argv)
 
         juce::MemoryBlock mb; p.getStateInformation (mb);
         ChordShaperProcessor q; q.setStateInformation (mb.getData(), (int) mb.getSize()); CHECK (q.choice ("slotkeys") == 1);
-        auto xml = juce::AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize());   // sets saved before the option keep the old keys
+        auto xml = juce::AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize());   // sets saved before the option use the usual keys
         for (auto* c : xml->getChildIterator()) if (c->getStringAttribute ("id") == "slotkeys") { xml->removeChildElement (c, true); break; }
         juce::AudioProcessor::copyXmlToBinary (*xml, mb); q.setStateInformation (mb.getData(), (int) mb.getSize()); CHECK (q.choice ("slotkeys") == 0);
     }
@@ -744,7 +749,7 @@ int main (int argc, char** argv)
     {
         ui::isDark = [] { return juce::SystemStats::getEnvironmentVariable ("LIGHT", {}).isEmpty(); };
         ChordShaperProcessor p; const bool sketch = argc > 2 && juce::String (argv[2]) == "sketch"; p.setChoice ("type", argc > 3 ? 3 : 2); if (argc > 3 && ! sketch) { p.setChoice ("key", 6); p.setChoice ("scale", 2); p.setChoice ("smooth", 0); }
-        if (argc == 3 && juce::String (argv[2]) == "16keys") p.setChoice ("slotkeys", 1);
+        if (argc == 3 && juce::String (argv[2]) == "fromC1") p.setChoice ("slotkeys", 1);
         p.prepareToPlay (44100, 512); p.loadProgression (argc > 3 ? 10 : 0); p.setBeats (1, 8); p.setBeats (2, 2);
         juce::AudioBuffer<float> buf (2, 512); juce::MidiBuffer m, m0; p.preview = true; for (int i = 0; i < 200; ++i) { m.clear(); p.processBlock (buf, m); }
         std::unique_ptr<juce::AudioProcessorEditor> e (p.createEditor());

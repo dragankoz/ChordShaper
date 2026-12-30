@@ -51,7 +51,7 @@ inline const char* const octave    = "Octave\nMoves all the chords up or down by
 inline const char* const smooth    = "Smooth\nPicks the inversion closest to the previous chord, so the notes move as little as possible. Turn it off to choose the inversion yourself.";
 inline const char* const bass      = "Bass note\nAdds the chord's root note underneath.";
 inline const char* const keys      = "Trigger keys\nLets your keyboard play slots from {slots}, chords from {chords} and melody from {melody} up. Turn it off to pass notes straight through.";
-inline const char* const slotKeys  = "16 slot keys\nPlays all 16 slots from C1 to D#2, starting at the leftmost key of a 49-key keyboard. Chord and melody keys move up an octave to make room. Needs Trigger keys on.";
+inline const char* const slotKeys  = "Slots from C1\nStarts the 16 slot keys at C1 instead of C0, for keyboards that don't reach C0. C1 is the leftmost key of a 49-key keyboard. Chord and melody keys move up an octave to make room. Needs Trigger keys on.";
 inline const char* const strum     = "Strum\nPlays the notes of each chord one after another, like a guitar. Further right is slower, up to 80 ms between notes.";
 inline const char* const human     = "Humanise\nAdds small random changes to timing and loudness, so chords sound less like a machine.";
 inline const char* const melody    = "Melody\nWhat happens to notes you play from {melody} up. Leave them as played, or move each one to the nearest note in the scale, pentatonic scale or current chord.";
@@ -123,9 +123,8 @@ inline const char* const rhythmSlot = "Progression slot\nClick it to hear this c
 inline const char* const rhythmEmpty = "Empty slot\nAdd chords on the main screen or in ProgressionShaper.";
 
 // Keyboard
-inline const char* const keyboard  = "Keyboard\nLights up the keys you press and the notes being played. Click a key to play it.";
-inline const char* const keySlots  = "Slot keys, {slots}\nEach key plays one progression slot in the top row, from 1 to 8. Turn on 16 slot keys to reach the bottom row too.";
-inline const char* const keySlots16 = "Slot keys, {slots}\nEach key plays one progression slot, from 1 to 16. C1 to G1 are the top row and G#1 to D#2 are the bottom row.";
+inline const char* const keyboard  = "Keyboard\nLights up the keys you press. The notes being played show in green on the melody keys. Click a key to play it.";
+inline const char* const keySlots  = "Slot keys, {slots}\nEach key plays one progression slot, from 1 to 16. The first eight keys are the top row and the next eight are the bottom row.";
 inline const char* const keyChords = "Chord keys, {chords}\nWhite keys play the seven \"In key\" chords. Black keys play a chord that leads to the white key above, except A#, which leads to chord IV.";
 inline const char* const keyMelody = "Melody keys, {melody} and up\nPlay single notes over your chords. The Melody setting decides whether they're moved to fit.";
 

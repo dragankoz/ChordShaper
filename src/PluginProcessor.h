@@ -14,8 +14,8 @@ struct Layout
     int padLow, padHigh;        // white = in key, black = leading chords
     int melodyLow;              // melody, from here up
 };
-constexpr Layout eightSlots   { 36, 43, 48, 59, 60 };   // C1..G1, C2..B2, C3 up
-constexpr Layout sixteenSlots { 36, 51, 60, 71, 72 };   // C1..D#2, C3..B3, C4 up. C1 is the leftmost key of a 49-key keyboard
+constexpr Layout fromC0 { 24, 39, 48, 59, 60 };         // C0..D#1, C2..B2, C3 up
+constexpr Layout fromC1 { 36, 51, 60, 71, 72 };         // C1..D#2, C3..B3, C4 up. C1 is the leftmost key of a 49-key keyboard
 }
 
 class ChordShaperProcessor : public juce::AudioProcessor
@@ -50,7 +50,7 @@ public:
 
     int choice (const char* id) const { return juce::roundToInt (params.getRawParameterValue (id)->load()); }
     void setChoice (const char* id, int value);
-    const zones::Layout& keyLayout() const { return choice ("slotkeys") != 0 ? zones::sixteenSlots : zones::eightSlots; }
+    const zones::Layout& keyLayout() const { return choice ("slotkeys") != 0 ? zones::fromC1 : zones::fromC0; }
 
     void audition (const theory::Chord&);
     void stopAudition();

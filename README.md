@@ -31,12 +31,12 @@ Monitor In mutes clips on that track. If you drag chords onto the synth's track 
 ## Keys
 | Keys | What they do |
 |---|---|
-| C1 to G1 | Play progression slots 1-8 |
+| C0 to D#1 | Play progression slots 1-16 |
 | C2 to B2, white | Chords I to vii in your key |
 | C2 to B2, black | A chord that leads to the white key above (A# leads to IV) |
 | C3 and up | Melody, snapped to the scale if you like |
 
-Turn on "16 slot keys" to play all 16 slots, starting at the leftmost key of a 49-key keyboard:
+If your keyboard doesn't reach C0, turn on "Slots from C1". The slots then start at the leftmost key of a 49-key keyboard:
 
 | Keys | What they do |
 |---|---|

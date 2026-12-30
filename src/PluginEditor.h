@@ -149,6 +149,8 @@ struct Keyboard : juce::Component, HelpArea
     void mouseUp (const juce::MouseEvent&) override;
     juce::Rectangle<float> keyBounds (int note) const;
     int noteAt (juce::Point<float>) const;
+    enum Light { off, pressed, playing };
+    Light lightOf (int note) const;
     void press (int note);
     static constexpr int low = 24, high = 96;
     ChordShaperProcessor& proc; int held = -1;
@@ -344,7 +346,7 @@ private:
     Content content { *this };
     juce::ComboBox key, scale, sound, melody, genre;
     juce::TextButton detect { "Detect key" }, play { "Play" }, sync { "Follow Live" }, presets { "Progressions" }, clear { "Clear" },
-                     smooth { "Smooth" }, bass { "Bass note" }, keys { "Trigger keys" }, slotKeys { "16 slot keys" }, fromMelody { "Chords from melody" }, helpButton { "Help" },
+                     smooth { "Smooth" }, bass { "Bass note" }, keys { "Trigger keys" }, slotKeys { "Slots from C1" }, fromMelody { "Chords from melody" }, helpButton { "Help" },
                      openSketchpad { "ProgressionShaper" }, openRhythmpad { "RhythmShaper" }, rhythm { "Rhythm on" }, drums { "Practice drums" }, closeSketchpad { juce::String::fromUTF8 ("\xe2\x80\xb9 Main screen") };
     juce::Slider volume, strum, human;
     ui::Segments type, voicing, inversion, octave;
