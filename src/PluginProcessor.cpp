@@ -33,6 +33,7 @@ static AudioProcessorValueTreeState::ParameterLayout createLayout()
     toggle ("keys", "Keyboard triggers", true);
     toggle ("slotkeys", "16 slot keys", false);
     toggle ("sync", "Follow Live", true);
+    toggle ("rhythm", "Rhythm on", true);
     amount ("strum", "Strum", 80.0f, 0.0f);
     amount ("human", "Humanise", 100.0f, 15.0f);
     amount ("volume", "Volume", 100.0f, 70.0f);
@@ -49,6 +50,7 @@ ChordShaperProcessor::ChordShaperProcessor()
     previousUpper.reserve (32);
     captured.notes.reserve (4096);
     openNotes.fill (-1);
+    for (int i = 0; i < numPlayers; ++i) { players[(size_t) i].bass = bassGroup + i; players[(size_t) i].events.reserve (1024); }
 }
 
 bool ChordShaperProcessor::isBusesLayoutSupported (const BusesLayout& l) const
@@ -69,6 +71,8 @@ void ChordShaperProcessor::prepareToPlay (double sr, int block)
     out.ensureSize ((size_t) jmax (4096, block));
     for (auto& g : groups) g.count = 0;
     for (auto& p : pending) p.used = false;
+    for (auto& p : players) p.active = false;
+    drums.prepare (sr);
     refCount.fill (0);
     for (auto& s : sounding) s = false;
     for (auto& k : pressed) k = false;
@@ -96,6 +100,83 @@ void ChordShaperProcessor::push (Command c)
 void ChordShaperProcessor::audition (const theory::Chord& c) { if (c.valid()) push ({ Command::chordOn, c.pack(), 0 }); }
 void ChordShaperProcessor::stopAudition()                    { push ({ Command::chordOff, 0, 0 }); }
 void ChordShaperProcessor::pressKey (int note, bool down)    { push ({ down ? Command::keyOn : Command::keyOff, 0, note }); }
+
+void ChordShaperProcessor::auditionSlot (int slot, bool withRhythm)
+{
+    if (getSlot (slot).valid()) push ({ withRhythm ? Command::slotOn : Command::slotHit, 0, slot });
+}
+
+void ChordShaperProcessor::setSlot (int i, const theory::Chord& c)
+{
+    slots[(size_t) i] = c.valid() ? c.pack() : 0;
+    if (! c.valid() && hasOwnRhythm (i)) useSharedRhythm (i);
+    slotsChanged();
+}
+
+void ChordShaperProcessor::swapSlots (int a, int b)
+{
+    slots[(size_t) b] = slots[(size_t) a].exchange (slots[(size_t) b].load());
+    beats[(size_t) b] = beats[(size_t) a].exchange (beats[(size_t) b].load());
+    {
+        const SpinLock::ScopedLockType l (rhythmLock);
+        std::swap (ownRhythms[(size_t) a], ownRhythms[(size_t) b]);
+        ownRhythm[(size_t) b] = ownRhythm[(size_t) a].exchange (ownRhythm[(size_t) b].load());
+    }
+    ++rhythmVersion;
+    slotsChanged();
+}
+
+//============================================================================== rhythm
+theory::Rhythm ChordShaperProcessor::getRhythm (int slot) const
+{
+    const SpinLock::ScopedLockType l (rhythmLock);
+    return slot >= 0 && ownRhythm[(size_t) slot] ? ownRhythms[(size_t) slot] : sharedRhythm;
+}
+
+void ChordShaperProcessor::setRhythm (int slot, const theory::Rhythm& r)
+{
+    auto safe = r;
+    safe.tidy();
+    {
+        const SpinLock::ScopedLockType l (rhythmLock);
+        (slot >= 0 ? ownRhythms[(size_t) slot] : sharedRhythm) = safe;
+        if (slot >= 0) ownRhythm[(size_t) slot] = true;
+    }
+    ++rhythmVersion;
+    slotsChanged();
+}
+
+void ChordShaperProcessor::useSharedRhythm (int slot)
+{
+    {
+        const SpinLock::ScopedLockType l (rhythmLock);
+        ownRhythm[(size_t) slot] = false;
+    }
+    ++rhythmVersion;
+    slotsChanged();
+}
+
+// The shared rhythm runs on from chord to chord. A slot's own one starts with its chord.
+double ChordShaperProcessor::rhythmPhase (int slot) const
+{
+    if (hasOwnRhythm (slot)) return 0;
+    double at = 0;
+    for (int i = 0; i < slot; ++i) if (getSlot (i).valid()) at += getBeats (i);
+    return at;
+}
+
+theory::SlotNotes ChordShaperProcessor::slotNotes (int slot) const
+{
+    const auto c = getSlot (slot);
+    if (! c.valid()) return {};
+    const auto upper = voiceSlots()[(size_t) slot];
+    auto o = voicingOptions();
+    const auto all = theory::withBass (upper, c, o);
+    o.bass = false;
+    theory::SlotNotes n { theory::withBass (upper, c, o), {} };
+    if (all.size() > n.chord.size()) n.bass = { all.front() };
+    return n;
+}
 
 int ChordShaperProcessor::steppedBeats (int slot, int direction) const
 {
@@ -137,29 +218,44 @@ std::array<theory::Notes, ChordShaperProcessor::numSlots> ChordShaperProcessor::
     return r;
 }
 
-MidiFile ChordShaperProcessor::writeMidi (const std::vector<Step>& steps, const String& name) const
+MidiFile ChordShaperProcessor::writeMidi (const std::vector<Timed>& notes, double length, const String& name) const
 {
     constexpr double ppq = 960;
     MidiMessageSequence seq;
     seq.addEvent (MidiMessage::textMetaEvent (3, name), 0);                 // the track name, which Live uses as the clip name
     seq.addEvent (MidiMessage::tempoMetaEvent (roundToInt (60000000.0 / jmax (20.0, lastBpm.load()))), 0);
-    double t = 0;
-    for (auto& s : steps)
+    for (auto& n : notes)
     {
-        const double len = s.beats * ppq;
-        for (int n : s.notes)
-        {
-            seq.addEvent (MidiMessage::noteOn (1, n, (uint8) 96), t);
-            seq.addEvent (MidiMessage::noteOff (1, n), t + len - 1);
-        }
-        t += len;
+        const double on = std::round (n.on * ppq);
+        seq.addEvent (MidiMessage::noteOn (1, n.note, (uint8) jlimit (1, 127, roundToInt (n.velocity * 127))), on);
+        seq.addEvent (MidiMessage::noteOff (1, n.note), jmax (on + 1, std::round (n.off * ppq) - 1));
     }
-    seq.addEvent (MidiMessage::endOfTrack(), t);
+    seq.addEvent (MidiMessage::endOfTrack(), length * ppq);
     seq.updateMatchedPairs();
     MidiFile f;
     f.setTicksPerQuarterNote ((int) ppq);
     f.addTrack (seq);
     return f;
+}
+
+// What a slot plays, as the audio thread would play it.
+void ChordShaperProcessor::addSlotNotes (int slot, double start, double phase, std::vector<Timed>& out) const
+{
+    const auto n = slotNotes (slot);
+    const auto r = rhythmPlaying (slot);
+    const double length = getBeats (slot);
+    if (r.held)
+    {
+        for (auto* notes : { &n.bass, &n.chord }) for (int note : *notes) out.push_back ({ start, start + length, note, 96 / 127.0f });
+        return;
+    }
+    std::vector<theory::RhythmEvent> events;
+    theory::rhythmEvents (r, phase, length, getBeatsPerBar(), n.chord, 0, events);
+    for (auto& e : events)
+    {
+        if (e.note >= 0) { out.push_back ({ start + e.start, start + e.end, e.note, e.loud }); continue; }
+        for (int note : e.lane == theory::bassLane ? n.bass : n.chord) out.push_back ({ start + e.start, start + e.end, note, e.loud });
+    }
 }
 
 String ChordShaperProcessor::progressionName() const
@@ -172,24 +268,30 @@ String ChordShaperProcessor::progressionName() const
 
 MidiFile ChordShaperProcessor::createMidiFile() const
 {
-    std::vector<Step> steps;
-    const auto voiced = voiceSlots();
+    std::vector<Timed> notes;
+    double at = 0;
     for (int i = 0; i < numSlots; ++i)
-        if (const auto c = getSlot (i); c.valid())
-            steps.push_back ({ theory::withBass (voiced[(size_t) i], c, voicingOptions()), getBeats (i) });
-    return writeMidi (steps, progressionName());
+        if (getSlot (i).valid())
+        {
+            addSlotNotes (i, at, rhythmPhase (i), notes);
+            at += getBeats (i);
+        }
+    return writeMidi (notes, at, progressionName());
 }
 
 MidiFile ChordShaperProcessor::createMidiFile (const theory::Chord& c, int numBeats) const
 {
     const auto o = voicingOptions();
-    return writeMidi ({ { theory::withBass (theory::voiceUpper (c, o, {}), c, o), numBeats } }, String (theory::chordName (c)));
+    std::vector<Timed> notes;
+    for (int n : theory::withBass (theory::voiceUpper (c, o, {}), c, o)) notes.push_back ({ 0, (double) numBeats, n, 96 / 127.0f });
+    return writeMidi (notes, numBeats, String (theory::chordName (c)));
 }
 
 MidiFile ChordShaperProcessor::createSlotMidiFile (int slot) const
 {
-    const auto c = getSlot (slot);
-    return writeMidi ({ { theory::withBass (voiceSlots()[(size_t) slot], c, voicingOptions()), getBeats (slot) } }, String (theory::chordName (c)));
+    std::vector<Timed> notes;
+    addSlotNotes (slot, 0, 0, notes);
+    return writeMidi (notes, getBeats (slot), String (theory::chordName (getSlot (slot))));
 }
 
 //============================================================================== melody
@@ -321,21 +423,23 @@ void ChordShaperProcessor::releaseGroup (int group, int t)
     g.count = 0;
 }
 
-void ChordShaperProcessor::startGroup (int group, const theory::Notes& notes, float velocity, int t, bool isChord)
+void ChordShaperProcessor::startGroup (int group, const theory::Notes& notes, float velocity, int t, bool isChord, double seconds)
 {
     releaseGroup (group, t);
     auto& g = groups[(size_t) group];
     g.isChord = isChord;
     g.count = jmin ((int) notes.size(), (int) g.notes.size());
-    const float strum = isChord ? params.getRawParameterValue ("strum")->load() * 0.001f : 0.0f;
+    // In a rhythm, every note has to start well before the chord stops.
+    const float strum = isChord ? jmin (params.getRawParameterValue ("strum")->load() * 0.001f, (float) (seconds * 0.5 / jmax (1, g.count))) : 0.0f;
     const float human = isChord ? params.getRawParameterValue ("human")->load() * 0.01f : 0.0f;
+    const float late = jmin (0.012f, (float) seconds * 0.2f);
 
     for (int i = 0; i < g.count; ++i)
     {
         g.notes[(size_t) i] = notes[(size_t) i];
         g.started[(size_t) i] = false;
         const float v = jlimit (0.05f, 1.0f, velocity + human * 0.25f * (random.nextFloat() * 2 - 1));
-        const int delay = roundToInt ((strum * (float) i + human * 0.012f * random.nextFloat()) * sampleRate);
+        const int delay = roundToInt ((strum * (float) i + human * late * random.nextFloat()) * sampleRate);
         bool queued = false;
         if (delay > 0)
             for (auto& p : pending)
@@ -352,13 +456,105 @@ void ChordShaperProcessor::playChord (int group, const theory::Chord& c, float v
     startGroup (group, theory::withBass (previousUpper, c, o), velocity, t, true);
 }
 
-void ChordShaperProcessor::playSlot (int group, int slot, float velocity, int t)
+//============================================================================== playing a rhythm
+void ChordShaperProcessor::startPlayer (int index, int group, int slot, float velocity, int t, double phase, double length, double into)
 {
     const auto c = getSlot (slot);
     if (! c.valid()) return;
-    previousUpper = voiceSlots()[(size_t) slot];
+    stopPlayer (index, t);
+    releaseGroup (group, t);
+    auto& p = players[(size_t) index];
+    p.notes = slotNotes (slot);
+    previousUpper = p.notes.chord;
     currentChord = c.pack();
-    startGroup (group, theory::withBass (previousUpper, c, voicingOptions()), velocity, t, true);
+    p.active = true; p.group = group; p.slot = slot; p.velocity = velocity;
+    p.phase = phase; p.length = length; p.arpFrom = 0;
+    p.clock = into - t * beatsPerSample;
+    planPlayer (p, false, t);
+}
+
+void ChordShaperProcessor::stopPlayer (int index, int t)
+{
+    auto& p = players[(size_t) index];
+    if (! p.active) return;
+    p.active = false;
+    releaseGroup (p.group, t); releaseGroup (p.bass, t);
+}
+
+// Works out what comes next, from this moment on. With keepNotes, the rhythm was changed while playing: what is sounding
+// carries on if the new one has a note there too.
+void ChordShaperProcessor::planPlayer (Player& p, bool keepNotes, int t)
+{
+    const auto r = rhythmPlaying (p.slot);
+    const bool wasHeld = p.held;
+    p.held = r.held;
+    p.next = 0;
+    if (r.held)
+    {
+        if (keepNotes && wasHeld) return;
+        releaseGroup (p.bass, t);
+        p.events.clear(); p.offAt.fill (never);
+        auto all = p.notes.bass;
+        all.insert (all.end(), p.notes.chord.begin(), p.notes.chord.end());
+        startGroup (p.group, all, p.velocity, t, true);
+        return;
+    }
+    if (wasHeld) { keepNotes = false; releaseGroup (p.group, t); }
+    if (! keepNotes) p.offAt.fill (never);
+
+    const bool loops = &p != &players[(size_t) seqPlayer];
+    const double loop = r.bars * getBeatsPerBar();
+    if (loops) p.length = loop - std::fmod (p.phase, loop);
+    p.arpNext = theory::rhythmEvents (r, p.phase, p.length, getBeatsPerBar(), p.notes.chord, p.arpFrom, p.events);
+
+    const double now = p.clock + t * beatsPerSample;
+    std::array<int, theory::numLanes> during; during.fill (-1);
+    for (; p.next < p.events.size() && p.events[p.next].start < now - 0.75 * beatsPerSample; ++p.next)
+        if (p.events[p.next].end > now + 0.05) during[(size_t) p.events[p.next].lane] = (int) p.next;
+    for (size_t lane = 0; lane < theory::numLanes; ++lane)
+    {
+        const auto* e = during[lane] >= 0 ? &p.events[(size_t) during[lane]] : nullptr;
+        if (! keepNotes) { if (e != nullptr) strike (p, *e, t); }
+        else if (p.offAt[lane] < never) p.offAt[lane] = e != nullptr ? e->end : now;
+    }
+}
+
+double ChordShaperProcessor::nextInPlayer (const Player& p) const
+{
+    if (! p.active || p.held) return never;
+    double at = jmin (p.offAt[0], p.offAt[1]);
+    if (p.next < p.events.size()) at = jmin (at, p.events[p.next].start);
+    else if (&p != &players[(size_t) seqPlayer]) at = jmin (at, p.length);
+    return at;
+}
+
+void ChordShaperProcessor::strike (Player& p, const theory::RhythmEvent& e, int t)
+{
+    const bool bass = e.lane == theory::bassLane;
+    const int group = bass ? p.bass : p.group;
+    const double from = jmax (e.start, p.clock + t * beatsPerSample);
+    const double seconds = (e.end - from) / jmax (1.0e-9, beatsPerSample * sampleRate);
+    const float velocity = jlimit (0.05f, 1.0f, e.loud * p.velocity / 0.75f);
+    if (e.note >= 0) startGroup (group, { e.note }, velocity, t, true, seconds);
+    else             startGroup (group, bass ? p.notes.bass : p.notes.chord, velocity, t, true, seconds);
+    p.offAt[(size_t) e.lane] = e.end;
+}
+
+// Does the one thing nextInPlayer said was next. Notes stop before others start.
+void ChordShaperProcessor::stepPlayer (Player& p, int t)
+{
+    const double at = nextInPlayer (p);
+    for (int lane = 0; lane < theory::numLanes; ++lane)
+        if (p.offAt[(size_t) lane] <= at)
+        {
+            releaseGroup (lane == theory::bassLane ? p.bass : p.group, t);
+            p.offAt[(size_t) lane] = never;
+            return;
+        }
+    if (p.next < p.events.size()) { strike (p, p.events[p.next], t); ++p.next; return; }
+    p.clock -= p.length; p.phase += p.length; p.arpFrom = p.arpNext;          // a held key goes round again
+    p.phase = std::fmod (p.phase, 2.0 * getBeatsPerBar());
+    planPlayer (p, true, t);
 }
 
 void ChordShaperProcessor::handleNoteOn (int note, float velocity, int t, bool partOfChord)
@@ -377,7 +573,7 @@ void ChordShaperProcessor::handleNoteOn (int note, float velocity, int t, bool p
 
     const auto& zone = keyLayout();
 
-    if (note >= zone.slotLow && note <= zone.slotHigh) { playSlot (note, note - zone.slotLow, velocity, t); return; }
+    if (note >= zone.slotLow && note <= zone.slotHigh) { startPlayer (note - zone.slotLow, note, note - zone.slotLow, velocity, t, keyPhase() + t * beatsPerSample * (hostRunning ? 1 : 0), 0, 0); return; }
     if (note > zone.slotHigh && note < zone.padLow) return;
     if (note >= zone.padLow && note <= zone.padHigh)
     {
@@ -400,6 +596,7 @@ void ChordShaperProcessor::handleNoteOn (int note, float velocity, int t, bool p
         {
             bool chordHeld = false;
             for (auto& g : groups) chordHeld |= g.count > 0 && g.isChord;
+            for (auto& p : players) chordHeld |= p.active;                  // between the notes of a rhythm too
             const auto c = theory::Chord::unpack (currentChord.load());
             if (chordHeld && c.valid())
             {
@@ -415,6 +612,7 @@ void ChordShaperProcessor::handleNoteOn (int note, float velocity, int t, bool p
 void ChordShaperProcessor::handleNoteOff (int note, int t)
 {
     pressed[(size_t) note] = false;
+    for (int i = 0; i < numSlots; ++i) if (players[(size_t) i].group == note) stopPlayer (i, t);
     releaseGroup (note, t);
 }
 
@@ -424,23 +622,6 @@ void ChordShaperProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&
     const int num = buffer.getNumSamples();
     buffer.clear();
     out.clear();
-
-    // Clicks from the interface
-    {
-        const auto r = fifo.read (fifo.getNumReady());
-        const auto run = [this] (const Command& c)
-        {
-            switch (c.type)
-            {
-                case Command::chordOn:  playChord (auditionGroup, theory::Chord::unpack (c.chord), 0.75f, 0); break;
-                case Command::chordOff: releaseGroup (auditionGroup, 0); break;
-                case Command::keyOn:    handleNoteOn (c.note, 0.75f, 0); break;
-                case Command::keyOff:   handleNoteOff (c.note, 0); break;
-            }
-        };
-        for (int i = 0; i < r.blockSize1; ++i) run (commands[(size_t) (r.startIndex1 + i)]);
-        for (int i = 0; i < r.blockSize2; ++i) run (commands[(size_t) (r.startIndex2 + i)]);
-    }
 
     // Where are we in the progression?
     double bpm = 120.0, ppq = 0, barStart = 0; int barBeats = 4; bool hostPlaying = false;
@@ -457,13 +638,56 @@ void ChordShaperProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&
         }
     if (! (bpm > 1.0 && bpm < 2000.0)) bpm = 120.0;
     lastBpm = bpm;
-    beatsPerBar = barBeats;
+    const bool timeChanged = beatsPerBar.exchange (barBeats) != barBeats;
+    const bool hostStarted = hostPlaying && ! hostWasPlaying;
     if (hostWasPlaying && ! hostPlaying) preview = false;
     const bool hostStopped = hostWasPlaying && ! hostPlaying;
     hostWasPlaying = hostPlaying;
     hostRunning = hostPlaying;
 
-    const double beatsPerSample = bpm / 60.0 / sampleRate;
+    beatsPerSample = bpm / 60.0 / sampleRate;
+    hostPhase = jmax (0.0, ppq - barStart) + barBeats * (std::abs (roundToInt (barStart / barBeats)) % 2);
+
+    // The rhythm was changed, or Live jumped: bring what is playing into line.
+    const bool jumped = hostPlaying && (hostStarted || std::abs (ppq - expectedHost) > 0.05);
+    expectedHost = ppq + num * beatsPerSample;
+    const bool on = rhythmOn();
+    const int version = rhythmVersion.load();
+    const bool changed = version != rhythmSeen || on != rhythmWasOn || timeChanged;
+    rhythmSeen = version; rhythmWasOn = on;
+    for (int i = 0; i < numPlayers; ++i)
+    {
+        auto& p = players[(size_t) i];
+        if (! p.active || i == seqPlayer) continue;
+        if (jumped && i < numSlots && ! p.held) startPlayer (i, p.group, p.slot, p.velocity, 0, hostPhase, 0, 0);
+        else if (changed) planPlayer (p, true, 0);
+    }
+
+    // Clicks from the interface
+    {
+        const auto r = fifo.read (fifo.getNumReady());
+        const auto run = [this] (const Command& c)
+        {
+            switch (c.type)
+            {
+                case Command::chordOn:  stopPlayer (auditionPlayer, 0); playChord (auditionGroup, theory::Chord::unpack (c.chord), 0.75f, 0); break;
+                case Command::chordOff: stopPlayer (auditionPlayer, 0); releaseGroup (auditionGroup, 0); break;
+                case Command::keyOn:    handleNoteOn (c.note, 0.75f, 0); break;
+                case Command::slotOn:   startPlayer (auditionPlayer, auditionGroup, c.note, 0.75f, 0, 0, 0, 0); break;
+                case Command::slotHit:
+                {
+                    stopPlayer (auditionPlayer, 0);
+                    const auto n = slotNotes (c.note);
+                    startGroup (auditionGroup, n.chord, 0.75f, 0, true);
+                    break;
+                }
+                case Command::keyOff:   handleNoteOff (c.note, 0); break;
+            }
+        };
+        for (int i = 0; i < r.blockSize1; ++i) run (commands[(size_t) (r.startIndex1 + i)]);
+        for (int i = 0; i < r.blockSize2; ++i) run (commands[(size_t) (r.startIndex2 + i)]);
+    }
+
     double captureNow = 0;
     if (capturing && ! captureEnded)
     {
@@ -503,6 +727,11 @@ void ChordShaperProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&
     if (useInternal && (restart.exchange (false) || ! wasInternal)) { internalPos = 0; forced = true; }
     wasInternal = useInternal;
     const double pos = useHost ? ppq : internalPos;
+    const bool playDrums = run && useInternal && practiceDrums && showRhythmpad;
+    if (playDrums)
+        for (auto k = (juce::int64) std::ceil (pos * 2 - 1.02 * perSample); k * 0.5 < pos + (num - 0.51) * perSample; ++k)   // every half beat
+            drums.beat ((int) (k % 8), theory::rhythmGenres()[(size_t) theory::rhythmGenreFor (theory::genres()[(size_t) genre.load()].name)].halfTime,
+                        jlimit (0, num - 1, roundToInt ((k * 0.5 - pos) / perSample)));
 
     int nextSeq = std::numeric_limits<int>::max(), nextIndex = 0;
     juce::int64 nextCycle = 0;
@@ -514,6 +743,8 @@ void ChordShaperProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&
         const double at = (double) nextCycle * total + starts[(size_t) nextIndex];
         nextSeq = (int) jlimit (0.0, 1.0e9, std::round ((at - pos) / perSample));
     };
+    auto& seq = players[(size_t) seqPlayer];
+    const auto seqPhase = [&] (int index) { return hasOwnRhythm (order[(size_t) index]) ? 0.0 : starts[(size_t) index]; };
 
     if (run)
     {
@@ -526,13 +757,18 @@ void ChordShaperProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&
         if (forced || ! seqActive || cycle != seqCycle || index != seqIndex || std::abs (pos - expectedPos) > 0.05)
         { nextSeq = 0; nextIndex = index; nextCycle = cycle; }
         else
+        {
+            seq.clock = pos - (double) seqCycle * total - starts[(size_t) seqIndex];
+            const double length = starts[(size_t) seqIndex + 1] - starts[(size_t) seqIndex], phase = seqPhase (seqIndex);
+            if (changed || length != seq.length || phase != seq.phase) { seq.length = length; seq.phase = phase; if (seq.active) planPlayer (seq, true, 0); }
             findNext();
+        }
         expectedPos = pos + num * perSample;
         if (useInternal) internalPos += num * perSample;
     }
     else if (seqActive)
     {
-        releaseGroup (seqGroup, 0);
+        stopPlayer (seqPlayer, 0);
         seqActive = false; seqIndex = -1; playingSlot = -1;
     }
 
@@ -540,7 +776,7 @@ void ChordShaperProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&
     int numMelody = 0, melodyAt = 0;
     const bool playMelody = run && useInternal && hearMelody;
     if (forced || ! playMelody)
-        for (int g = melodyGroup; g < numGroups; ++g) if (groups[(size_t) g].count > 0) releaseGroup (g, 0);
+        for (int g = melodyGroup; g < bassGroup; ++g) if (groups[(size_t) g].count > 0) releaseGroup (g, 0);
     if (playMelody)
     {
         const SpinLock::ScopedLockType l (melodyLock);
@@ -562,6 +798,7 @@ void ChordShaperProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&
 
     // Walk through everything that happens in this block, in time order.
     auto it = midi.cbegin();
+    int last = 0;
     for (;;)
     {
         const int tIn = it != midi.cend() ? jlimit (0, jmax (0, num - 1), (*it).samplePosition) : std::numeric_limits<int>::max();
@@ -570,17 +807,27 @@ void ChordShaperProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&
         const int tDue = due != nullptr ? due->samples : std::numeric_limits<int>::max();
 
         const int tMel = melodyAt < numMelody ? melodyEvents[(size_t) melodyAt].t : std::numeric_limits<int>::max();
-        const int t = jmin (tIn, tDue, nextSeq, tMel);
+        Player* player = nullptr;
+        int tRhythm = std::numeric_limits<int>::max();
+        for (auto& p : players)
+            if (const double at = nextInPlayer (p); at < never)
+                if (const int s = (int) jlimit ((double) last, 1.0e9, std::round ((at - p.clock) / perSample)); s < tRhythm) { tRhythm = s; player = &p; }
+
+        const int t = jmin (tIn, tDue, jmin (nextSeq, tMel, tRhythm));
         if (t == std::numeric_limits<int>::max() || (t >= num && tIn != t)) break;
+        last = jmax (last, t);
 
         if (nextSeq == t)
         {
             seqActive = true; seqIndex = nextIndex; seqCycle = nextCycle;
             playingSlot = order[(size_t) seqIndex];
-            playSlot (seqGroup, order[(size_t) seqIndex], 0.75f, t);
+            const auto at = (size_t) seqIndex;
+            startPlayer (seqPlayer, seqGroup, order[at], 0.75f, t, seqPhase (seqIndex), starts[at + 1] - starts[at],
+                         pos + t * perSample - (double) seqCycle * total - starts[at]);
             findNext();
             if (nextSeq <= t) nextSeq = t + 1;
         }
+        else if (tRhythm == t) stepPlayer (*player, t);
         else if (tMel == t)
         {
             const auto& e = melodyEvents[(size_t) melodyAt++];
@@ -625,6 +872,11 @@ void ChordShaperProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&
     }
     for (auto& p : pending) if (p.used) p.samples -= num;
 
+    const Player* shown = seq.active ? &seq : players[(size_t) auditionPlayer].active ? &players[(size_t) auditionPlayer] : nullptr;
+    if (shown != nullptr) rhythmBeat = shown->phase + shown->clock;
+    rhythmSlot = shown != nullptr ? shown->slot : -1;
+    for (auto& p : players) p.clock += num * perSample;
+
     // Built-in sound
     const int sound = choice ("sound");
     if (sound != lastSound)
@@ -638,6 +890,7 @@ void ChordShaperProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&
         if (buffer.getNumChannels() > 1) reverb.processStereo (buffer.getWritePointer (0), buffer.getWritePointer (1), num);
         else if (buffer.getNumChannels() == 1) reverb.processMono (buffer.getWritePointer (0), num);
     }
+    drums.render (buffer);
     const float v = params.getRawParameterValue ("volume")->load() * 0.01f;
     gain.setTargetValue (v * v * 1.6f);
     gain.applyGain (buffer, num);
@@ -646,6 +899,44 @@ void ChordShaperProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&
 }
 
 //==============================================================================
+// A rhythm as text: its settings, then the two rows as "x--.x.", then how loud each step is.
+static String writeRhythm (const theory::Rhythm& r)
+{
+    const auto row = [&r] (int lane)
+    {
+        String s;
+        for (int i = 0; i < r.total(); ++i) { const int n = r.noteAt (lane, i); s << (n < 0 ? "." : n == i ? "x" : "-"); }
+        return s;
+    };
+    StringArray loud;
+    for (int i = 0; i < r.total(); ++i) loud.add (String ((int) r.loud[(size_t) i]));
+    const StringArray parts { String (r.name), String (r.steps), String (r.bars), String (r.swing), String (r.gate), String (r.arp ? 1 : 0), String (r.direction),
+                              String (r.octaves), String (r.seed), String (r.held ? 1 : 0), String (r.edited ? 1 : 0), row (theory::chordLane), row (theory::bassLane), loud.joinIntoString (",") };
+    return parts.joinIntoString ("|");
+}
+static bool readRhythm (const String& text, theory::Rhythm& r)
+{
+    const auto parts = StringArray::fromTokens (text, "|", "");
+    if (parts.size() != 14) return false;
+    r = {};
+    r.setName (parts[0].retainCharacters ("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789- ").toStdString());
+    r.steps = parts[1].getIntValue(); r.bars = parts[2].getIntValue(); r.swing = parts[3].getIntValue(); r.gate = parts[4].getIntValue();
+    r.arp = parts[5].getIntValue() != 0; r.direction = parts[6].getIntValue(); r.octaves = parts[7].getIntValue(); r.seed = parts[8].getIntValue();
+    r.held = parts[9].getIntValue() != 0; r.edited = parts[10].getIntValue() != 0;
+    for (int lane = 0; lane < theory::numLanes; ++lane)
+        for (int i = 0, start = -1; i < jmin (theory::Rhythm::maxSteps, parts[11 + lane].length()); ++i)
+        {
+            const auto c = parts[11 + lane][i];
+            if (c == 'x') start = i; else if (c != '-') start = -1;
+            if (start >= 0) ++r.hits[(size_t) lane][(size_t) start];
+        }
+    const auto loud = StringArray::fromTokens (parts[13], ",", "");
+    r.loud.fill (78);
+    for (int i = 0; i < jmin (theory::Rhythm::maxSteps, loud.size()); ++i) r.loud[(size_t) i] = (uint8) jlimit (10, 100, loud[i].getIntValue());
+    r.tidy();
+    return true;
+}
+
 void ChordShaperProcessor::getStateInformation (MemoryBlock& dest)
 {
     auto state = params.copyState();
@@ -662,6 +953,11 @@ void ChordShaperProcessor::getStateInformation (MemoryBlock& dest)
     state.setProperty ("help", showHelp, nullptr);
     state.setProperty ("sketchpad", showSketchpad, nullptr);
     state.setProperty ("genre", String (theory::genres()[(size_t) genre].name), nullptr);   // by name, so the list can change
+    state.setProperty ("rhythmpad", showRhythmpad.load(), nullptr);
+    state.setProperty ("drums", practiceDrums.load(), nullptr);
+    StringArray rhythms { "all=" + writeRhythm (getRhythm (allSlots)) };
+    for (int i = 0; i < numSlots; ++i) if (hasOwnRhythm (i)) rhythms.add (String (i) + "=" + writeRhythm (getRhythm (i)));
+    state.setProperty ("rhythms", rhythms.joinIntoString (";"), nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, dest);
 }
 
@@ -683,6 +979,24 @@ void ChordShaperProcessor::setStateInformation (const void* data, int size)
     showSketchpad = (bool) state.getProperty ("sketchpad", false);
     const auto genreName = state["genre"].toString();
     genre = theory::genreNamed (genreName == "Trance, techno" ? "Trance" : genreName.toStdString());   // one entry before it was split
+    showRhythmpad = (bool) state.getProperty ("rhythmpad", false);
+    practiceDrums = (bool) state.getProperty ("drums", true);
+    {
+        theory::Rhythm shared = theory::heldRhythm(), r;             // what sets from before Rhythmpad had
+        std::array<theory::Rhythm, numSlots> own;
+        std::array<bool, numSlots> has {};
+        for (auto& entry : StringArray::fromTokens (state["rhythms"].toString(), ";", ""))
+        {
+            const auto where = entry.upToFirstOccurrenceOf ("=", false, false);
+            if (! readRhythm (entry.fromFirstOccurrenceOf ("=", false, false), r)) continue;
+            if (where == "all") shared = r;
+            else if (where.isNotEmpty() && isPositiveAndBelow (where.getIntValue(), numSlots)) { own[(size_t) where.getIntValue()] = r; has[(size_t) where.getIntValue()] = true; }
+        }
+        const SpinLock::ScopedLockType l (rhythmLock);
+        sharedRhythm = shared; ownRhythms = own;
+        for (size_t i = 0; i < numSlots; ++i) ownRhythm[i] = has[i];
+    }
+    ++rhythmVersion;
     theory::Melody m;
     m.beatsPerBar = jlimit (1, 16, (int) state.getProperty ("melodyBar", 4));
     for (auto& n : StringArray::fromTokens (state["melody"].toString(), ",", ""))

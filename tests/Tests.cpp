@@ -16,9 +16,148 @@ struct Host : juce::AudioPlayHead
 };
 struct Ev { juce::int64 t; int note; bool on; };
 
+// Rhythms: what they play, live and in the exported MIDI, and that nothing is ever left hanging
+static void rhythmTests()
+{
+    const auto noteList = [] (const Rhythm& r, int count) { std::string s; for (int i = 0; i < count; ++i) s += std::to_string (arpNote ({ 60, 64, 67 }, r, i) - 60) + " "; return s; };
+    const auto expect = [] (std::string a, std::string b) { ++checks; if (a != b) { ++fails; std::cout << "FAIL got '" << a << "' want '" << b << "'\n"; } };
+    Rhythm r = heldRhythm(); r.arp = true; r.octaves = 1;
+    r.direction = arpUp;        expect (noteList (r, 5), "0 4 7 0 4 ");
+    r.direction = arpDown;      expect (noteList (r, 5), "7 4 0 7 4 ");
+    r.direction = arpUpDown;    expect (noteList (r, 6), "0 4 7 4 0 4 ");
+    r.direction = arpDownUp;    expect (noteList (r, 6), "7 4 0 4 7 4 ");
+    r.direction = arpOutsideIn; expect (noteList (r, 6), "0 7 4 0 7 4 ");
+    r.octaves = 2; r.direction = arpUp; expect (noteList (r, 7), "0 4 7 12 16 19 0 ");
+    r.direction = arpRandom; { std::set<int> all; bool twice = false; for (int i = 0; i < 200; ++i) { all.insert (arpNote ({ 60, 64, 67 }, r, i)); twice = twice || arpNote ({ 60, 64, 67 }, r, i) == arpNote ({ 60, 64, 67 }, r, i + 1); } CHECK (all.size() == 6 && ! twice); }
+
+    const auto row = [] (const Rhythm& x, int lane) { std::string s; for (int i = 0; i < x.total(); ++i) { const int n = x.noteAt (lane, i); s += n < 0 ? '.' : n == i ? 'x' : '-'; } return s; };
+    std::vector<Rhythm> all { heldRhythm() }; std::set<std::string> names;
+    for (auto& g : rhythmGenres())
+        for (auto* list : { &g.chords, &g.arps })
+        {
+            CHECK ((int) list->size() == (list == &g.arps ? 7 : 6));
+            for (auto& p : *list)
+            {
+                const auto x = makeRhythm (p); auto tidy = x; tidy.tidy(); const auto loud = std::strlen (p.loud), bass = std::strlen (p.bass);
+                CHECK (x == tidy && x.arp == (list == &g.arps) && (x.bars == 1 || x.bars == 2) && x.total() == (int) std::strlen (p.chord));
+                CHECK ((loud == 0 || (int) loud == x.total()) && (bass == 0 || (int) bass == x.total())); expect (row (x, chordLane), p.chord);
+                names.insert (g.name + std::string (p.name)); all.push_back (x);
+            }
+        }
+    CHECK (names.size() == 52);
+    for (auto& g : genres()) { const int n = rhythmGenreFor (g.name); CHECK (n >= 0 && n < (int) rhythmGenres().size()); }
+    CHECK (rhythmGenreFor ("Dubstep") == 3 && rhythmGenreFor ("Tech house") == 2 && rhythmGenreFor ("Progressive house") == 1);
+
+    {   // editing
+        Rhythm x; x.steps = 8; x.loud.fill (80); x.tidy(); addNote (x, chordLane, 0); addNote (x, chordLane, 2); addNote (x, chordLane, 5); tieTo (x, chordLane, 5, 7);
+        expect (row (x, chordLane), "x.x..x--"); tieTo (x, chordLane, 0, 5); expect (row (x, chordLane), "x-----x-");   // ties in the second, keeps the rest of the third
+        nudge (x, 1); expect (row (x, chordLane), ".x-----x"); nudge (x, -1); expect (row (x, chordLane), "x-----x.");
+        regrid (x, 16, 1); expect (row (x, chordLane), "x-----------x-.."); regrid (x, 8, 2); expect (row (x, chordLane), "x-----x.x-----x.");
+        removeNote (x, chordLane, 3); expect (row (x, chordLane), "......x.x-----x."); CHECK (x.edited);
+        std::mt19937 rng (3);
+        for (int i = 0; i < 3000; ++i)
+        {
+            const int step = (int) (rng() % (unsigned) x.total()), lane = (int) (rng() % 2), sizes[] { 2, 4, 8, 12, 16 };
+            switch (rng() % 7) { case 0: case 1: addNote (x, lane, step); break; case 2: tieTo (x, lane, x.noteAt (lane, step), step + (int) (rng() % 6)); break; case 3: removeNote (x, lane, step); break;
+                                 case 4: nudge (x, rng() % 2 ? 1 : -1); break; case 5: regrid (x, sizes[rng() % 5], 1 + (int) (rng() % 2)); break; default: if (rng() % 4 == 0) x = randomRhythm (x, rng); }
+            auto tidy = x; tidy.tidy(); CHECK (tidy == x); if (! (tidy == x)) break;
+            if (i % 100 == 0) all.push_back (x);
+        }
+    }
+
+    // Each rhythm plays the same notes at the same times from the transport as it does in the exported clip
+    struct Hit { double beat; int note; bool on; };
+    int compared = 0;
+    for (size_t which = 0; which < all.size(); ++which)
+    {
+        const int block = which % 3 == 0 ? 64 : which % 3 == 1 ? 441 : 1024;
+        ChordShaperProcessor p; Host h; p.setPlayHead (&h); h.bpm = 128; p.setChoice ("human", 0); p.setChoice ("type", 2); p.setChoice ("sound", 0); p.prepareToPlay (44100, block);
+        p.loadProgression (0); p.setBeats (1, 6); p.setBeats (2, 3); p.setRhythm (p.allSlots, all[which]); if (which % 4 == 1) p.setRhythm (2, all[(which * 7) % all.size()]);
+        std::vector<Hit> live, clip; double at = 0; std::map<int, int> open; bool bad = false; const bool host = which % 2 == 0; h.playing = host; if (! host) p.preview = true;
+        const auto run = [&] (juce::MidiBuffer m)
+        {
+            juce::AudioBuffer<float> buf (2, block); p.processBlock (buf, m); const double per = h.bpm / 60 / 44100;
+            for (auto x : m) { const auto q = x.getMessage(); if (! q.isNoteOnOrOff()) continue; live.push_back ({ at + x.samplePosition * per, q.getNoteNumber(), q.isNoteOn() }); int& c = open[q.getNoteNumber()]; c += q.isNoteOn() ? 1 : -1; if (c < 0 || c > 1) bad = true; }
+            at += block * per; if (h.playing) h.ppq += block * per;
+        };
+        while (at < 16.8) run ({});
+        const auto f = p.createMidiFile(); const auto& track = *f.getTrack (0);
+        for (auto* e : track) if (e->message.isNoteOnOrOff()) clip.push_back ({ e->message.getTimeStamp() / 960, e->message.getNoteNumber(), e->message.isNoteOn() });
+        CHECK (track.getEndTime() == 17 * 960); CHECK (! bad);
+        const auto tidy = [] (std::vector<Hit> v) { v.erase (std::remove_if (v.begin(), v.end(), [] (auto& x) { return x.beat > 16.7; }), v.end()); std::sort (v.begin(), v.end(), [] (auto& a, auto& b) { return a.note != b.note ? a.note < b.note : a.on != b.on ? a.on : a.beat < b.beat; }); return v; };
+        live = tidy (live); clip = tidy (clip); bool same = live.size() == clip.size(); double worst = 0;
+        for (size_t i = 0; same && i < live.size(); ++i) { same = live[i].note == clip[i].note && live[i].on == clip[i].on; worst = std::max (worst, std::abs (live[i].beat - clip[i].beat)); }
+        CHECK (same && worst < 0.003); compared += (int) live.size();
+        if (! same || worst >= 0.003) std::cout << "rhythm " << which << " " << all[which].name << " own " << (which % 4 == 1) << ": live " << live.size() << " clip " << clip.size() << " worst " << worst << "\n";
+
+        // Turned off, it is as if there were no rhythms, but they are still there
+        p.setChoice ("rhythm", 0); const auto off = p.createMidiFile(); int ons = 0; for (auto* e : *off.getTrack (0)) ons += e->message.isNoteOn() ? 1 : 0;
+        CHECK (ons == 20 && off.getTrack (0)->getEndTime() == 17 * 960); CHECK (p.getRhythm (p.allSlots) == all[which]);
+        live.clear(); while (at < 34.5) run ({}); { std::set<int> beats; for (auto& e : live) if (e.on && e.beat > 17.01) beats.insert ((int) std::round (e.beat * 100)); if (host) CHECK (beats == (std::set<int> { 2100, 2700, 3000, 3400 })); }
+        p.preview = false; h.playing = false; run ({}); CHECK (! bad); for (auto& o : open) CHECK (o.second == 0);
+
+        juce::MemoryBlock mb; p.showRhythmpad = true; p.practiceDrums = false; p.getStateInformation (mb); ChordShaperProcessor q; q.setStateInformation (mb.getData(), (int) mb.getSize());
+        CHECK (q.getRhythm (q.allSlots) == all[which] && ! q.rhythmOn() && q.showRhythmpad && ! q.practiceDrums);
+        for (int i = 0; i < q.numSlots; ++i) CHECK (q.hasOwnRhythm (i) == p.hasOwnRhythm (i) && q.getRhythm (i) == p.getRhythm (i));
+    }
+    std::cout << all.size() << " rhythms, " << compared << " notes compared with their clips\n";
+
+    {   // slot keys, on their own and in time with Live
+        ChordShaperProcessor p; Host h; p.setPlayHead (&h); p.setChoice ("human", 0); p.setChoice ("sync", 0); p.prepareToPlay (44100, 100); p.loadProgression (0);
+        p.setRhythm (p.allSlots, makeRhythm (rhythmGenres()[0].chords[0]));     // four on the floor
+        std::vector<Ev> ev; juce::int64 now = 0; std::map<int, int> open;
+        const auto run = [&] (int note, bool on, double beats) { juce::MidiBuffer m; if (note >= 0) m.addEvent (on ? juce::MidiMessage::noteOn (1, note, 0.75f) : juce::MidiMessage::noteOff (1, note), 0);
+            for (const auto end = now + (juce::int64) (beats * 22050); now < end; m.clear()) { juce::AudioBuffer<float> b (2, 100); p.processBlock (b, m); for (auto x : m) { const auto q = x.getMessage(); if (q.isNoteOnOrOff()) { ev.push_back ({ now + x.samplePosition, q.getNoteNumber(), q.isNoteOn() }); open[q.getNoteNumber()] += q.isNoteOn() ? 1 : -1; } } now += 100; if (h.playing) h.ppq += 100 * h.bpm / 60 / 44100; } };
+        const auto hits = [&] (int note) { std::vector<double> v; for (auto& e : ev) if (e.on && e.note == note) v.push_back ((double) e.t / 22050); return v; };
+        const auto silent = [&] { for (auto& o : open) if (o.second != 0) return false; return true; };
+        run (36, true, 6.5); { const auto v = hits (67); CHECK (v.size() == 7); for (size_t i = 0; i < v.size(); ++i) CHECK (std::abs (v[i] - (double) i) < 0.001); } CHECK (hits (36).size() == 2);   // the bass once a bar
+        run (36, false, 0.1); CHECK (silent()); run (-1, false, 2); CHECK (silent());
+        ev.clear(); now = 0; h.playing = true; h.ppq = 0.3; run (-1, false, 0.2); const double start = (double) now / 22050; run (36, true, 4); { const auto v = hits (67); CHECK (v.size() == 5); for (size_t i = 1; i < v.size(); ++i) CHECK (std::abs (v[i] + 0.3 - (double) i) < 0.003); CHECK (std::abs (v[0] - start) < 0.003); }
+        p.setChoice ("rhythm", 0); ev.clear(); run (-1, false, 3); CHECK (hits (67).size() == 1 && ! silent()); p.setChoice ("rhythm", 1); run (-1, false, 1); run (36, false, 0.1); CHECK (silent()); h.playing = false;
+        p.auditionSlot (1, true); run (-1, false, 2.5); CHECK (p.rhythmSlot == 1); CHECK (! silent()); p.stopAudition(); run (-1, false, 0.1); CHECK (silent() && p.rhythmSlot == -1);
+        p.setSlot (5, p.getSlot (0)); p.setRhythm (5, makeRhythm (rhythmGenres()[1].arps[0])); p.swapSlots (5, 2); CHECK (p.hasOwnRhythm (2) && ! p.hasOwnRhythm (5) && p.getSlot (2) == p.getSlot (0)); p.setSlot (2, {}); CHECK (! p.hasOwnRhythm (2));
+
+        // Changing everything at random while keys and the transport play never leaves a note on or turns one off twice
+        std::mt19937 rng (9); p.setChoice ("sync", 1); p.setChoice ("strum", 40); p.setChoice ("human", 60); std::set<int> down; bool bad = false;
+        for (int i = 0; i < 2500; ++i)
+        {
+            const int slot = (int) (rng() % 5) - 1, key = 36 + (int) (rng() % 8);
+            switch (rng() % 12)
+            {
+                case 0: p.setRhythm (slot, all[rng() % all.size()]); break;
+                case 1: p.setRhythm (slot, randomRhythm (p.getRhythm (slot), rng)); break;
+                case 2: p.setChoice ("rhythm", (int) (rng() % 2)); break;
+                case 3: h.playing = ! h.playing; break;
+                case 4: h.ppq = (int) (rng() % 40); break;
+                case 5: p.preview = rng() % 2 == 0; break;
+                case 6: p.setBeats ((int) (rng() % 4), 1 + (int) (rng() % 8)); break;
+                case 7: if (slot >= 0) p.useSharedRhythm (slot); break;
+                case 8: h.numerator = 3 + (int) (rng() % 3); break;
+                case 9: p.setSlot (4 + (int) (rng() % 3), rng() % 2 ? Chord() : p.getSlot (0)); break;
+                case 10: if (rng() % 2) p.auditionSlot ((int) (rng() % 4), rng() % 2 == 0); else p.stopAudition(); break;
+                default: break;
+            }
+            if (rng() % 3 == 0) { const bool on = down.count (key) == 0; if (on) down.insert (key); else down.erase (key); run (key, on, 0.1); }
+            run (-1, false, 0.05 * (double) (rng() % 12));
+            for (auto& o : open) bad = bad || o.second < 0 || o.second > 1;
+        }
+        CHECK (! bad); while (! down.empty()) { run (*down.begin(), false, 0.01); down.erase (down.begin()); }
+        h.playing = false; p.preview = false; p.stopAudition(); run (-1, false, 0.2); CHECK (silent()); if (! silent()) for (auto& o : open) if (o.second) std::cout << "stuck " << o.first << "\n";
+    }
+
+    {   // the practice drums are heard with Play on that screen only, and never sent as MIDI
+        ChordShaperProcessor p; Host h; p.setPlayHead (&h); p.setChoice ("sound", 0); p.prepareToPlay (44100, 512); p.loadProgression (0);
+        const auto peak = [&] { float v = 0; juce::AudioBuffer<float> b (2, 512); for (int i = 0; i < 90; ++i) { juce::MidiBuffer m; p.processBlock (b, m); v = std::max (v, b.getMagnitude (0, 512)); if (h.playing) h.ppq += 512 * 2.0 / 44100; } return v; };
+        p.preview = true; CHECK (peak() == 0); p.showRhythmpad = true; const float loud = peak(); CHECK (loud > 0.1f && loud < 1.0f); std::cout << "drums peak " << loud << "\n";
+        p.practiceDrums = false; peak(); CHECK (peak() == 0); p.practiceDrums = true; p.preview = false; peak(); h.playing = true; CHECK (peak() == 0);
+    }
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
+    if (argc == 2 && juce::String (argv[1]) == "rhythm") { rhythmTests(); std::cout << checks << " rhythm checks, " << fails << " failed\n"; return fails != 0; }   // only these, which is quicker
+    rhythmTests();
     auto row = [] (int k, int s, int t) { std::string r; for (int d = 0; d < 7; ++d) r += (d ? " " : "") + chordName (diatonicChord (k, s, d, t)); return r; };
     auto expect = [] (std::string a, std::string b) { ++checks; if (a != b) { ++fails; std::cout << "FAIL got '" << a << "' want '" << b << "'\n"; } };
     expect (row (0,0,0), "C Dm Em F G Am Bdim");
