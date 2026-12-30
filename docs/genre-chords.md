@@ -18,7 +18,7 @@ The charts are licensed CC BY-NC-SA 3.0 (non-commercial). They are not in this r
 
 | Genre | Tracks | Evidence |
 |---|---|---|
-| Progressive house | 1 | Fair to thin. The John Digweed and Nick Muir kind. One chart (Sasha's Xpander) and 14 Chordify readings, listed below |
+| Progressive house | 1 | Fair to thin. The John Digweed and Nick Muir kind. One chart (Sasha's Xpander) and 23 Chordify readings, listed below |
 | EDM progressive | 144 | Strong. deadmau5 is 28 of them. The rest is mainly Avicii, Mat Zo, Zedd, Alesso, Audien, Arty, Hardwell, Above & Beyond and Eric Prydz |
 | Future bass | 81 | Strong |
 | Trance | 64 | Strong |
@@ -61,8 +61,21 @@ Major-key loops are weaker than minor ones for progressive house, tech house, du
 | Way Out West, [Killa](https://chordify.net/chords/way-out-west-songs/killa-chords) | `8 3 7m 0m` |
 | Way Out West, [Tuesday Maybe (Guy J Remix)](https://chordify.net/chords/way-out-west-songs/tuesday-maybe-guy-j-remix-chords) | `0m 5` |
 | Way Out West, [The Gift](https://chordify.net/chords/way-out-west-songs/the-gift-chords) | `0 5` (major) |
+| BT, [Mercury & Solace (Quivver's Transatlantic Remix)](https://chordify.net/chords/bt-songs/mercury-and-solace-quivver-s-transatlantic-remix-chords) | Mostly `0m`, with `7m` and `5m` |
+| Rodriguez Jr., [Baobab](https://chordify.net/chords/rodriguez-jr-songs/baobab-chords) | `0m 8` |
+| Rodriguez Jr., [Mistral](https://chordify.net/chords/rodriguez-jr-songs/mistral-chords) | `0m 8` |
+| Rodriguez Jr., [Radian](https://chordify.net/chords/rodriguez-jr-songs/radian-chords) | `5m 0m 8` |
+| Rodriguez Jr., [What Is Real](https://chordify.net/chords/rodriguez-jr-songs/what-is-real-chords) | `0 7m 5` (major) |
+| Tinlicker, [Fractal](https://chordify.net/chords/tinlicker-songs/fractal-chords) | `0m 8 10 8` |
+| Tinlicker, [Nothing Without You](https://chordify.net/chords/tinlicker-feat-thomas-oliver-songs/nothing-without-you-extended-mix-chords) | `0m 5 0m 10` |
+| Tinlicker, [Vanishing](https://chordify.net/chords/tinlicker-feat-run-rivers-songs/vanishing-chords) | `0m 3 5`. Not used, see below |
+| Tinlicker & Helsloot, [Because You Move Me](https://chordify.net/chords/tinlicker-helsloot-songs/because-you-move-me-chords) | `0m 3 10 5m`, used without the first step |
 
-Two more could not be turned into a clear loop (Guy J's Save Me, Way Out West's The Fall). The tracks stay on the home chord for long stretches and use two or three others. The clearest difference from the EDM kind is the major IV over a minor home chord (Am to D, the Dorian sound), read in 4 of the 15. Guy J and Way Out West are most of this list, so it leans on them.
+Two more could not be turned into a clear loop (Guy J's Save Me, Way Out West's The Fall). The tracks stay on the home chord for long stretches and use two or three others. The clearest difference from the EDM kind is the major IV over a minor home chord (Am to D, the Dorian sound), read in 6 of the 24. Two of the major-key tracks share a relative of it, `0 7m 5` (C Gm F). Dropping to the `8` (Am to F) is the other common step.
+
+Going straight from home to `3` turned up twice. It is left unmarked because the middle of the map holds three brighter chords, and `10`, `8` and `5` were commoner.
+
+Nothing was found for DAVI or Freekwah, and only a remix for Quivver. Guy J, Way Out West, Rodriguez Jr. and Tinlicker make up most of the list.
 
 **EDM progressive** (102 of 144 tracks in minor). Containing each loop: `0m 8 10` 29 tracks, `0m 10 8` 24, `0m 3 10` 19, `3 10 8` 14, `0m 8 7m` 9, `0m 3 8 10` 7, `0m 8 3 10` 6. Three loops that turned up in two tracks or fewer were removed. 79% of chords are plain triads and 5% have an added 9th, so the genre no longer forces an added 9th on every chord.
 
