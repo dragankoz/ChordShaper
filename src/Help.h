@@ -2,6 +2,7 @@
 #include <juce_core/juce_core.h>
 
 // Every description shown by the Help button. The first line is the heading, the rest is the description.
+// {slots}, {chords} and {melody} become the keys that play them now, such as "C1 to G1". See ui::keyHelp.
 namespace help
 {
 inline const char* const button    = "Help\nTurns these descriptions on or off. While it's on, point at anything to see what it does.";
@@ -49,10 +50,11 @@ inline const char* const inversionOff = " Smooth is choosing the inversion now. 
 inline const char* const octave    = "Octave\nMoves all the chords up or down by whole octaves. 0 is the normal position.";
 inline const char* const smooth    = "Smooth\nPicks the inversion closest to the previous chord, so the notes move as little as possible. Turn it off to choose the inversion yourself.";
 inline const char* const bass      = "Bass note\nAdds the chord's root note underneath.";
-inline const char* const keys      = "Trigger keys\nLets your keyboard play slots from C1 to G1, chords from C2 to B2 and melody from C3 up. Turn it off to pass notes straight through.";
+inline const char* const keys      = "Trigger keys\nLets your keyboard play slots from {slots}, chords from {chords} and melody from {melody} up. Turn it off to pass notes straight through.";
+inline const char* const slotKeys  = "16 slot keys\nPlays all 16 slots from C1 to D#2, starting at the leftmost key of a 49-key keyboard. Chord and melody keys move up an octave to make room. Needs Trigger keys on.";
 inline const char* const strum     = "Strum\nPlays the notes of each chord one after another, like a guitar. Further right is slower, up to 80 ms between notes.";
 inline const char* const human     = "Humanise\nAdds small random changes to timing and loudness, so chords sound less like a machine.";
-inline const char* const melody    = "Melody\nWhat happens to notes you play from C3 up. Leave them as played, or move each one to the nearest note in the scale, pentatonic scale or current chord.";
+inline const char* const melody    = "Melody\nWhat happens to notes you play from {melody} up. Leave them as played, or move each one to the nearest note in the scale, pentatonic scale or current chord.";
 
 // Progression
 inline const char* const play      = "Play\nLoops the progression without starting Live. Click again to stop.";
@@ -84,9 +86,10 @@ inline const char* const sketchEmpty = "Empty slot\nThe next chord you pick goes
 
 // Keyboard
 inline const char* const keyboard  = "Keyboard\nLights up the keys you press and the notes being played. Click a key to play it.";
-inline const char* const keySlots  = "Slot keys, C1 to G1\nEach key plays one progression slot in the top row, from 1 to 8.";
-inline const char* const keyChords = "Chord keys, C2 to B2\nWhite keys play the seven \"In key\" chords. Black keys play a chord that leads to the white key above, except A#, which leads to chord IV.";
-inline const char* const keyMelody = "Melody keys, C3 and up\nPlay single notes over your chords. The Melody setting decides whether they're moved to fit.";
+inline const char* const keySlots  = "Slot keys, {slots}\nEach key plays one progression slot in the top row, from 1 to 8. Turn on 16 slot keys to reach the bottom row too.";
+inline const char* const keySlots16 = "Slot keys, {slots}\nEach key plays one progression slot, from 1 to 16. C1 to G1 are the top row and G#1 to D#2 are the bottom row.";
+inline const char* const keyChords = "Chord keys, {chords}\nWhite keys play the seven \"In key\" chords. Black keys play a chord that leads to the white key above, except A#, which leads to chord IV.";
+inline const char* const keyMelody = "Melody keys, {melody} and up\nPlay single notes over your chords. The Melody setting decides whether they're moved to fit.";
 
 // Chords from melody
 inline const char* const melodyPanel = "Chords from a melody\nGive it a tune and it suggests eight sets of chords that fit. Your melody is drawn on the left.";

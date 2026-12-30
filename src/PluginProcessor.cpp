@@ -31,6 +31,7 @@ static AudioProcessorValueTreeState::ParameterLayout createLayout()
     toggle ("smooth", "Smooth voicing", true);
     toggle ("bass", "Add bass note", true);
     toggle ("keys", "Keyboard triggers", true);
+    toggle ("slotkeys", "16 slot keys", false);
     toggle ("sync", "Follow Live", true);
     amount ("strum", "Strum", 80.0f, 0.0f);
     amount ("human", "Humanise", 100.0f, 15.0f);
@@ -374,20 +375,22 @@ void ChordShaperProcessor::handleNoteOn (int note, float velocity, int t, bool p
 
     const int key = choice ("key"), scale = choice ("scale"), type = choice ("type");
 
-    if (note >= zones::slotLow && note <= zones::slotHigh) { playSlot (note, note - zones::slotLow, velocity, t); return; }
-    if (note > zones::slotHigh && note < zones::padLow) return;
-    if (note >= zones::padLow && note <= zones::padHigh)
+    const auto& zone = keyLayout();
+
+    if (note >= zone.slotLow && note <= zone.slotHigh) { playSlot (note, note - zone.slotLow, velocity, t); return; }
+    if (note > zone.slotHigh && note < zone.padLow) return;
+    if (note >= zone.padLow && note <= zone.padHigh)
     {
         // white keys: degrees 1-7.  black keys: the chord that leads to the white key above it.
         static const int degree[] { 0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 3, 6 };
         static const bool black[] { false, true, false, true, false, false, true, false, true, false, true, false };
-        const int k = note - zones::padLow;
+        const int k = note - zone.padLow;
         playChord (note, theory::gridChord (black[k] ? theory::leadRow : theory::scaleRow, key, scale, degree[k], type), velocity, t);
         return;
     }
 
     int n = note;
-    if (note >= zones::melodyLow)
+    if (note >= zone.melodyLow)
     {
         const int mode = choice ("melody");
         uint32_t pcs = 0;

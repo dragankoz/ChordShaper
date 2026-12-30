@@ -95,6 +95,13 @@ String helpFor (const Component* c, Point<int> p)
     }
     return {};
 }
+String keyHelp (const char* t, const zones::Layout& z)
+{
+    const auto name = [] (int n) { return MidiMessage::getMidiNoteName (n, true, true, 3); };
+    return String (t).replace ("{slots}", name (z.slotLow) + " to " + name (z.slotHigh))
+                     .replace ("{chords}", name (z.padLow) + " to " + name (z.padHigh))
+                     .replace ("{melody}", name (z.melodyLow));
+}
 String HelpWindow::getTipFor (Component& c)
 {
     // Asking about the button checks that no menu is open, no mouse button is down and the window is in front.
@@ -378,9 +385,10 @@ String Keyboard::helpAt (Point<int> p) const
 {
     const int n = noteAt (p.toFloat());
     if (proc.choice ("keys") == 0 || proc.listening) return help::keyboard;
-    return n >= zones::melodyLow ? help::keyMelody
-         : n >= zones::padLow ? help::keyChords
-         : n >= zones::slotLow && n <= zones::slotHigh ? help::keySlots : help::keyboard;
+    const auto& z = proc.keyLayout();
+    return keyHelp (n >= z.melodyLow ? help::keyMelody
+                  : n >= z.padLow && n <= z.padHigh ? help::keyChords
+                  : n >= z.slotLow && n <= z.slotHigh ? (z.slotHigh - z.slotLow >= 8 ? help::keySlots16 : help::keySlots) : help::keyboard, z);
 }
 void Keyboard::paint (Graphics& g)
 {
@@ -394,9 +402,10 @@ void Keyboard::paint (Graphics& g)
     };
     if (trig)
     {
-        zone (zones::slotLow, zones::slotHigh, "Slots 1-8", moving);
-        zone (zones::padLow, zones::padHigh, "Chords", stable);
-        zone (zones::melodyLow, high, "Melody", dim);
+        const auto& z = proc.keyLayout();
+        zone (z.slotLow, z.slotHigh, "Slots 1-" + String (z.slotHigh - z.slotLow + 1), moving);
+        zone (z.padLow, z.padHigh, "Chords", stable);
+        zone (z.melodyLow, high, "Melody", dim);
     }
     for (int black = 0; black < 2; ++black)
         for (int n = low; n <= high; ++n)
@@ -592,7 +601,7 @@ ChordShaperEditor::ChordShaperEditor (ChordShaperProcessor& p)
     addAndMakeVisible (content);
 
     setupCombo (key, "key"); setupCombo (scale, "scale"); setupCombo (sound, "sound"); setupCombo (melody, "melody");
-    key.setTooltip (help::key); scale.setTooltip (help::scale); sound.setTooltip (help::sound); melody.setTooltip (help::melody);
+    key.setTooltip (help::key); scale.setTooltip (help::scale); sound.setTooltip (help::sound);
 
     for (auto* b : { &detect, &play, &presets, &clear }) content.addAndMakeVisible (b);
     const auto toggle = [this] (TextButton& b, const char* id, const char* tip)
@@ -604,6 +613,8 @@ ChordShaperEditor::ChordShaperEditor (ChordShaperProcessor& p)
     toggle (smooth, "smooth", help::smooth);
     toggle (bass, "bass", help::bass);
     toggle (keys, "keys", help::keys);
+    toggle (slotKeys, "slotkeys", help::slotKeys);
+    updateKeyHelp();
     detect.setTooltip (help::detect);
     detect.onClick = [this] { toggleListening(); };
     play.onClick = [this] { proc.preview = ! proc.preview.load(); };
@@ -712,7 +723,7 @@ void ChordShaperEditor::layout()
     type.setBounds (108, 284, 452, 32);  voicing.setBounds (642, 284, 318, 32);
     inversion.setBounds (108, 324, 200, 32); octave.setBounds (376, 324, 184, 32);
     smooth.setBounds (642, 324, 102, 32); bass.setBounds (750, 324, 102, 32); keys.setBounds (858, 324, 102, 32);
-    strum.setBounds (108, 364, 200, 32); human.setBounds (400, 364, 160, 32); melody.setBounds (642, 364, 210, 32);
+    strum.setBounds (108, 364, 200, 32); human.setBounds (400, 364, 160, 32); melody.setBounds (642, 364, 210, 32); slotKeys.setBounds (858, 364, 102, 32);
 
     play.setBounds (136, 410, 80, 32); sync.setBounds (224, 410, 104, 32); presets.setBounds (336, 410, 122, 32);
     clear.setBounds (466, 410, 62, 32); openSketchpad.setBounds (536, 410, 96, 32); fromMelody.setBounds (640, 410, 150, 32); handle.setBounds (798, 410, 162, 32);
@@ -744,15 +755,23 @@ void ChordShaperEditor::Content::paint (Graphics& g)
 String ChordShaperEditor::Content::helpAt (Point<int> p) const
 {
     if (e.sketchpad.isVisible()) return {};
-    const std::pair<Rectangle<int>, const char*> labels[] {
+    const std::pair<Rectangle<int>, String> labels[] {
         { { 576, 18, 60, 32 }, help::sound },
         { { 20, 68, 88, 64 }, help::padRows[0] }, { { 20, 140, 88, 60 }, help::padRows[1] }, { { 20, 208, 88, 60 }, help::padRows[2] },
         { { 20, 284, 88, 32 }, help::type },
         { { 576, 284, 66, 32 }, help::voicing },
         { { 20, 324, 88, 32 }, help::inversion }, { { 320, 324, 56, 32 }, help::octave },
-        { { 20, 364, 88, 32 }, help::strum }, { { 324, 364, 76, 32 }, help::human }, { { 576, 364, 66, 32 }, help::melody } };
+        { { 20, 364, 88, 32 }, help::strum }, { { 324, 364, 76, 32 }, help::human }, { { 576, 364, 66, 32 }, e.melody.getTooltip() } };
     for (auto& l : labels) if (l.first.contains (p)) return l.second;
     return {};
+}
+
+// These name the keys to press, which depend on the 16 slot keys button.
+void ChordShaperEditor::updateKeyHelp()
+{
+    keys.setTooltip (ui::keyHelp (help::keys, proc.keyLayout()));
+    melody.setTooltip (ui::keyHelp (help::melody, proc.keyLayout()));
+    slotKeys.setEnabled (proc.choice ("keys") != 0);
 }
 
 void ChordShaperEditor::setHelp (bool on)
@@ -861,6 +880,7 @@ void ChordShaperEditor::timerCallback()
     if (sketchpad.isVisible()) sketchpad.tick();
     if (melodyPanel.isVisible()) melodyPanel.tick();
     detect.setEnabled (! proc.capturing);
+    updateKeyHelp();
     inversion.setEnabled (proc.choice ("smooth") == 0);
     inversion.repaint();
 

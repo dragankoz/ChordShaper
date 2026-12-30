@@ -57,6 +57,8 @@ ChordShaper is Dragan Kocovski's chord-writing plugin, similar in basic function
 | C2 to B2, black | 48 to 59 | Leading chords. A# leads to IV, the others lead to the white key above |
 | C3 and up | 60+ | Melody |
 
+With "16 slot keys" on (parameter `slotkeys`, off by default), slots 1 to 16 are on C1 to D#2 (36 to 51), chords on C3 to B3 (60 to 71) and melody from C4 (72). E2 to B2 do nothing. Both layouts are in `zones` in `PluginProcessor.h`.
+
 ## Code map
 
 | File | What is in it |
@@ -142,7 +144,7 @@ Web searches only, no trade mark registers. No product called ChordShaper turned
 
 ## Known limits
 
-- Progressions hold 16 chords, but the trigger keys only play slots 1 to 8.
+- Progressions hold 16 chords, but the trigger keys only play slots 1 to 8 unless "16 slot keys" is on.
 - Versions made from a melody have up to 8 chords. For long melodies each chord gets longer, up to 32 beats, so very long melodies are only partly covered.
 - The melody feature works best on a single line. It doesn't separate chords or several voices.
 - Melody timing depends on Live running. Without it, timing starts from the first note at the current tempo.

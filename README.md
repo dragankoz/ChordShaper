@@ -33,6 +33,14 @@ Monitor In mutes clips on that track. If you drag chords onto the synth's track 
 | C2 to B2, black | A chord that leads to the white key above (A# leads to IV) |
 | C3 and up | Melody, snapped to the scale if you like |
 
+Turn on "16 slot keys" to play all 16 slots, starting at the leftmost key of a 49-key keyboard:
+
+| Keys | What they do |
+|---|---|
+| C1 to D#2 | Play progression slots 1-16 |
+| C3 to B3 | Chords, as above |
+| C4 and up | Melody |
+
 ## Sketchpad
 Click Sketchpad on the main screen to build a progression one chord at a time.
 - The circle on the left sets the first chord. The chords that could follow fan out to the right.

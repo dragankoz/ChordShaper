@@ -31,6 +31,7 @@ struct HelpArea
     virtual juce::String helpAt (juce::Point<int>) const = 0;
 };
 juce::String helpFor (const juce::Component*, juce::Point<int>);
+juce::String keyHelp (const char* text, const zones::Layout&);     // fills in which keys do what
 
 // The popup descriptions. Only the Help button has one while help is off.
 struct HelpWindow : juce::TooltipWindow
@@ -236,6 +237,7 @@ private:
     void timerCallback() override;
     void layout();
     void showProgressions();
+    void updateKeyHelp();
     void toggleListening();
     void setupCombo (juce::ComboBox&, const char* id);
 
@@ -244,7 +246,7 @@ private:
     Content content { *this };
     juce::ComboBox key, scale, sound, melody, genre;
     juce::TextButton detect { "Detect key" }, play { "Play" }, sync { "Follow Live" }, presets { "Progressions" }, clear { "Clear" },
-                     smooth { "Smooth" }, bass { "Bass note" }, keys { "Trigger keys" }, fromMelody { "Chords from melody" }, helpButton { "Help" },
+                     smooth { "Smooth" }, bass { "Bass note" }, keys { "Trigger keys" }, slotKeys { "16 slot keys" }, fromMelody { "Chords from melody" }, helpButton { "Help" },
                      openSketchpad { "Sketchpad" }, closeSketchpad { juce::String::fromUTF8 ("\xe2\x80\xb9 Main screen") };
     juce::Slider volume, strum, human;
     ui::Segments type, voicing, inversion, octave;
