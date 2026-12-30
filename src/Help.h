@@ -63,7 +63,7 @@ inline const char* const presets   = "Progressions\nFills the slots with a ready
 inline const char* const clear     = "Clear\nEmpties all 16 slots.";
 inline const char* const fromMelody = "Chords from melody\nMakes eight chord versions that fit a melody. You can also drop a .mid file anywhere on this window.";
 inline const char* const handle    = "Drag chords\nDrag this onto a MIDI track to make a clip of the whole progression with its rhythm, or click it to save a .mid file. Use a track without ChordShaper on it, or turn off Trigger keys there.";
-inline const char* const bassHandle = "Drag bass\nDrag this onto a bass track to make a clip of only the root note of each chord, or click it to save a .mid file. It follows the bass row in Rhythmpad while Rhythm is on. Turn off Bass note if you don't want those notes in the chords as well.";
+inline const char* const bassHandle = "Drag bass\nDrag this onto a bass track to make a clip of only the root note of each chord, or click it to save a .mid file. It follows the bass row in RhythmShaper while Rhythm is on. Turn off Bass note if you don't want those notes in the chords as well.";
 inline const char* const bassGrip  = "Bass\nDrag from here onto a bass track to make a clip of only this chord's root note.";
 inline const char* const slotEmpty = "Empty slot\nDrag a chord here, or press + on a chord. The slots play from left to right, the top row first.";
 inline const char* const slot      = "Progression slot\nClick the top half to hear it. Drag it to another slot to swap them, or onto a MIDI track to make a clip.";
@@ -72,7 +72,7 @@ inline const char* const slotLonger = "Longer\nMakes this chord one bar longer. 
 inline const char* const slotRemove = "Remove\nEmpties this slot.";
 
 // Sketchpad
-inline const char* const sketchpad = "Sketchpad\nBuild a progression one chord at a time. Pick a chord, and the ones that could follow it fan out for you to try.";
+inline const char* const sketchpad = "ProgressionShaper\nBuild a progression one chord at a time. Pick a chord, and the ones that could follow it fan out for you to try.";
 inline const char* const mainScreen = "Main screen\nGoes back to the chord pads. Every screen shares the same slots.";
 inline const char* const genre     = "Genre\nPuts that style's usual chords near the middle and marks its likeliest next ones. Many also add their own extra notes. Progressive house, Dubstep, Trance and other plainer styles use the Chord setting on the main screen.";
 inline const char* const sketchStage = "Chord map\nHigher chords are brighter and lower ones are darker. The further from the middle, the more experimental.";
@@ -87,7 +87,7 @@ inline const char* const sketchSlot = "Progression slot\nClick it to open this c
 inline const char* const sketchEmpty = "Empty slot\nThe next chord you pick goes in the first of these. The top row plays first.";
 
 // Rhythmpad
-inline const char* const rhythmpad = "Rhythmpad\nPlay your chords as a rhythm or an arp. Pick an example, roll a random one, or draw your own.";
+inline const char* const rhythmpad = "RhythmShaper\nPlay your chords as a rhythm or an arp. Pick an example, roll a random one, or draw your own.";
 inline const char* const rhythm    = "Rhythm on or off\nOff holds every chord for its full length, in playback and in the MIDI you drag out. Your rhythms are kept for when you turn it back on.";
 inline const char* const rhythmGenre = "Genre\nChooses which examples are listed, and the practice drums that go with them. It doesn't change the rhythm you have.";
 inline const char* const drums     = "Practice drums\nA simple beat to hear your rhythm against when you press Play. It stops when Live plays, and is never part of your MIDI.";
@@ -99,7 +99,7 @@ inline const char* const example   = "\nClick to use this rhythm. You can change
 inline const char* const heldExample = "Held\nPlays each chord once and holds it, as if there were no rhythm.";
 inline const char* const scopes[] {
     "All chords\nYou're changing the rhythm shared by every chord, except those that have their own.",
-    "Only this chord\nGives the selected chord its own rhythm. Its slot then shows a yellow dot." };
+    "Only this chord\nGives the selected chord its own rhythm. Its slot then shows a dot." };
 inline const char* const useShared = "Use shared\nRemoves this chord's own rhythm, so it plays the shared one again.";
 inline const char* const stepSize  = "Step size\nHow long each step is, from half a bar to a sixteenth. Triplet fits three steps into every beat. Notes move to the nearest new step.";
 inline const char* const patternBars = "Length\nHow long the rhythm is before it repeats. The second bar starts as a copy of the first.";
@@ -120,7 +120,7 @@ inline const char* const nudge     = "Nudge\nMoves the whole rhythm one step ear
 inline const char* const undo      = "Undo\nTakes back your last change to a rhythm.";
 inline const char* const clearRhythm = "Clear rhythm\nGoes back to held chords, and removes the rhythms of single chords too. Undo brings them back.";
 inline const char* const rhythmSlot = "Progression slot\nClick it to hear this chord with its rhythm, and to give it one of its own. - and + change its length. Drag it to another slot to swap them.";
-inline const char* const rhythmEmpty = "Empty slot\nAdd chords on the main screen or in Sketchpad.";
+inline const char* const rhythmEmpty = "Empty slot\nAdd chords on the main screen or in ProgressionShaper.";
 
 // Keyboard
 inline const char* const keyboard  = "Keyboard\nLights up the keys you press and the notes being played. Click a key to play it.";

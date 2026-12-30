@@ -5,9 +5,23 @@
 
 namespace ui
 {
-const juce::Colour ground { 0xff20313a }, panel { 0xff2a3f49 }, well { 0xff18262d }, line { 0xff43606c },
-                   text { 0xfff1ece0 }, dim { 0xffa3b8bd }, ink { 0xff17242a }, accent { 0xfff1ece0 },
-                   stable { 0xff8cc5ae }, moving { 0xffe9bf62 }, tense { 0xffe5846a };
+// ChordShaper's own colours, a dark set and a light one. useDark() swaps them, and everything reads them as it draws.
+struct Colours
+{
+    juce::Colour gap, ground, panel, well, hover, frame,           // between sections, a section, an empty slot, a control, under the mouse, thin outlines
+                 text, dim, accent, onAccent, fill,                // accent marks what is on, fill is how far a slider is
+                 cellA, cellB, bandTop, bandBottom, whiteKey, blackKey;
+};
+extern const Colours darkColours, lightColours;
+extern Colours now;
+const juce::Colour stable { 0xff8cc5ae }, moving { 0xffe9bf62 }, tense { 0xffe5846a }, ink { 0xff17242a }, pale { 0xfff1ece0 };   // the chord colours, and what is written on them
+juce::Colour lineColour (juce::Colour);                            // a chord colour for thin lines: deeper when the background is light
+void useDark (bool);
+bool desktopIsDark();                                              // the light or dark setting in Windows or macOS
+inline bool (*isDark)() = desktopIsDark;                           // the tests replace it
+
+void drawBox (juce::Graphics&, juce::Rectangle<float>, juce::Colour fill, float edge = 1.0f);   // flat, with a thin outline
+juce::Rectangle<float> slim (juce::Rectangle<int>);                // where a control's box is drawn, a little less high than the area it can be clicked in
 juce::Font font (float size, bool bold = false);
 juce::Colour degreeColour (int degree);
 void drawOptions (juce::Graphics&, juce::Rectangle<int>, const juce::StringArray&, int selected, bool enabled);
@@ -15,6 +29,7 @@ void drawOptions (juce::Graphics&, juce::Rectangle<int>, const juce::StringArray
 struct Look : juce::LookAndFeel_V4
 {
     Look();
+    void updateColours();
     void drawComboBox (juce::Graphics&, int, int, bool, int, int, int, int, juce::ComboBox&) override;
     juce::Font getComboBoxFont (juce::ComboBox&) override { return font (15.0f); }
     juce::Font getPopupMenuFont() override { return font (16.0f); }
@@ -323,11 +338,14 @@ private:
 
     ChordShaperProcessor& proc;
     ui::Look look;
+    bool dark = true;
+    int ticks = 0;
+    void updateTheme();
     Content content { *this };
     juce::ComboBox key, scale, sound, melody, genre;
     juce::TextButton detect { "Detect key" }, play { "Play" }, sync { "Follow Live" }, presets { "Progressions" }, clear { "Clear" },
                      smooth { "Smooth" }, bass { "Bass note" }, keys { "Trigger keys" }, slotKeys { "16 slot keys" }, fromMelody { "Chords from melody" }, helpButton { "Help" },
-                     openSketchpad { "Sketchpad" }, openRhythmpad { "Rhythmpad" }, rhythm { "Rhythm on" }, drums { "Practice drums" }, closeSketchpad { juce::String::fromUTF8 ("\xe2\x80\xb9 Main screen") };
+                     openSketchpad { "ProgressionShaper" }, openRhythmpad { "RhythmShaper" }, rhythm { "Rhythm on" }, drums { "Practice drums" }, closeSketchpad { juce::String::fromUTF8 ("\xe2\x80\xb9 Main screen") };
     juce::Slider volume, strum, human;
     ui::Segments type, voicing, inversion, octave;
     juce::OwnedArray<ui::Pad> pads;

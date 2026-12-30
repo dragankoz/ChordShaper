@@ -12,50 +12,91 @@ Font font (float size, bool bold)
                                strong  = load (BinaryData::BarlowSemiBold_ttf, BinaryData::BarlowSemiBold_ttfSize);
     return Font (bold ? strong : regular).withHeight (size * 1.12f);
 }
+const Colours darkColours  { Colour (0xff141f25), Colour (0xff20313a), Colour (0xff293d47), Colour (0xff18262d), Colour (0xff36505c), Colour (0xff0d161a),
+                             Colour (0xfff1ece0), Colour (0xffa3b8bd), Colour (0xfff1ece0), ink, Colour (0xff8cc5ae),
+                             Colour (0xff293d47), Colour (0xff223540), Colour (0xff34505c), Colour (0xff142128), Colour (0xffe6e1d5), Colour (0xff17242a) };
+const Colours lightColours { Colour (0xffb3c1c3), Colour (0xffdbe3e2), Colour (0xffccd7d7), Colour (0xfff7f8f5), Colour (0xffc6d5d6), Colour (0xff7f9498),
+                             ink, Colour (0xff455a61), Colour (0xff24505f), Colour (0xfff7f8f5), Colour (0xff8cc5ae),
+                             Colour (0xfff7f8f5), Colour (0xffe6ecea), Colour (0xfffbfcfa), Colour (0xffbccacb), Colour (0xffffffff), Colour (0xff2b3a41) };
+Colours now = darkColours;
+void useDark (bool d) { now = d ? darkColours : lightColours; }
+Colour lineColour (Colour c) { return now.ground.getPerceivedBrightness() < 0.5f ? c : c.withMultipliedSaturation (1.5f).withMultipliedBrightness (0.68f); }
+
+bool desktopIsDark()
+{
+   #if JUCE_WINDOWS
+    // Read from the registry, because JUCE's own check only hears of a change through messages the host may not pass on.
+    return WindowsRegistry::getValue ("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\\AppsUseLightTheme", "1").getIntValue() == 0;
+   #else
+    return Desktop::getInstance().isDarkModeActive();
+   #endif
+}
+
+void drawBox (Graphics& g, Rectangle<float> r, Colour fill, float edge)
+{
+    g.setColour (fill); g.fillRect (r);
+    g.setColour (now.frame.withMultipliedAlpha (edge)); g.drawRect (r, 1.0f);
+}
+Rectangle<float> slim (Rectangle<int> r) { return r.getHeight() == 32 ? r.toFloat().reduced (0, 3) : r.toFloat(); }
+
 Colour degreeColour (int d) { return d == 4 || d == 6 ? tense : d == 1 || d == 3 ? moving : stable; }
 
 //==============================================================================
-Look::Look()
+Look::Look() { updateColours(); }
+void Look::updateColours()
 {
-    setColour (PopupMenu::backgroundColourId, well);
-    setColour (PopupMenu::textColourId, text);
-    setColour (PopupMenu::headerTextColourId, dim);
-    setColour (PopupMenu::highlightedBackgroundColourId, line);
-    setColour (PopupMenu::highlightedTextColourId, text);
-    setColour (ComboBox::textColourId, text);
-    setColour (TooltipWindow::backgroundColourId, well);
-    setColour (TooltipWindow::textColourId, text);
-    setColour (TooltipWindow::outlineColourId, line);
+    for (int id : { (int) PopupMenu::backgroundColourId, (int) TooltipWindow::backgroundColourId, (int) BubbleComponent::backgroundColourId }) setColour (id, now.well);
+    for (int id : { (int) PopupMenu::textColourId, (int) ComboBox::textColourId, (int) TooltipWindow::textColourId, (int) PopupMenu::highlightedTextColourId }) setColour (id, now.text);
+    for (int id : { (int) TooltipWindow::outlineColourId, (int) BubbleComponent::outlineColourId }) setColour (id, now.frame);
+    setColour (PopupMenu::headerTextColourId, now.dim);
+    setColour (PopupMenu::highlightedBackgroundColourId, now.hover);
 }
 
-void Look::drawComboBox (Graphics& g, int w, int h, bool, int, int, int, int, ComboBox&)
+void Look::drawComboBox (Graphics& g, int w, int h, bool, int, int, int, int, ComboBox& b)
 {
-    g.setColour (well); g.fillRoundedRectangle (0, 0, (float) w, (float) h, 5);
-    Path p; const float x = (float) w - 16, y = (float) h * 0.5f;
-    p.startNewSubPath (x - 4, y - 2); p.lineTo (x, y + 2.5f); p.lineTo (x + 4, y - 2);
-    g.setColour (dim); g.strokePath (p, PathStrokeType (1.8f));
+    drawBox (g, slim ({ w, h }), b.isMouseOver (true) ? now.hover : now.well);
+    Path p; const float x = (float) w - 14, y = (float) h * 0.5f;
+    p.addTriangle (x - 4, y - 2.5f, x + 4, y - 2.5f, x, y + 3);
+    g.setColour (now.dim); g.fillPath (p);
 }
-void Look::positionComboBoxText (ComboBox& b, Label& l) { l.setBounds (6, 0, b.getWidth() - 28, b.getHeight()); l.setFont (font (15.0f)); }
+void Look::positionComboBoxText (ComboBox& b, Label& l) { l.setBounds (5, 0, b.getWidth() - 26, b.getHeight()); l.setFont (font (14.5f)); }
 
 void Look::drawButtonBackground (Graphics& g, Button& b, const Colour&, bool over, bool down)
 {
-    const auto r = b.getLocalBounds().toFloat();
-    g.setColour (b.getToggleState() ? accent : over || down ? line : well);
-    g.fillRoundedRectangle (r, 5);
-    if (b.getProperties().contains ("outline")) { g.setColour (stable); g.drawRoundedRectangle (r.reduced (1), 5, 1.6f); }
+    drawBox (g, slim (b.getLocalBounds()), ! b.isEnabled() ? now.ground : b.getToggleState() ? now.accent : over || down ? now.hover : now.well, b.isEnabled() ? 1.0f : 0.4f);
 }
 void Look::drawButtonText (Graphics& g, TextButton& b, bool, bool)
 {
-    g.setColour (b.getToggleState() ? ink : text.withAlpha (b.isEnabled() ? 1.0f : 0.4f));
-    g.setFont (font (15.0f));
-    g.drawFittedText (b.getButtonText(), b.getLocalBounds().reduced (6, 0), Justification::centred, 1);
+    g.setColour (b.getToggleState() ? now.onAccent.withAlpha (b.isEnabled() ? 1.0f : 0.6f) : now.text.withAlpha (b.isEnabled() ? 1.0f : 0.45f));
+    auto r = b.getLocalBounds().reduced (6, 0);
+    if (b.getProperties().contains ("screen"))                     // an arrow on the buttons that open another screen
+    {
+        const auto a = r.removeFromRight (9).toFloat();
+        Path p; p.addTriangle (a.getX() + 3, a.getCentreY() - 4, a.getX() + 3, a.getCentreY() + 4, a.getX() + 8, a.getCentreY());
+        g.fillPath (p);
+    }
+    g.setFont (font (14.5f));
+    g.drawFittedText (b.getButtonText(), r, Justification::centred, 1);
 }
-void Look::drawLinearSlider (Graphics& g, int x, int y, int w, int h, float pos, float, float, Slider::SliderStyle, Slider&)
+void Look::drawLinearSlider (Graphics& g, int x, int y, int w, int h, float pos, float, float, Slider::SliderStyle, Slider& s)
 {
-    const float cy = (float) y + (float) h * 0.5f;
-    g.setColour (well); g.fillRoundedRectangle ((float) x, cy - 3, (float) w, 6, 3);
-    g.setColour (dim);  g.fillRoundedRectangle ((float) x, cy - 3, jmax (0.0f, pos - (float) x), 6, 3);
-    g.setColour (accent); g.fillEllipse (pos - 7, cy - 7, 14, 14);
+    // A flat bar that fills up, with the value written on it.
+    const auto r = Rectangle<int> (x - 6, y, w + 12, h).toFloat().withSizeKeepingCentre ((float) w + 12, 20);
+    const auto filled = r.withWidth (r.getWidth() * jlimit (0.0f, 1.0f, (pos - (float) x) / (float) jmax (1, w)));
+    drawBox (g, r, now.well);
+    g.setColour (now.fill); g.fillRect (filled.getIntersection (r.reduced (1)));
+    if (! s.getProperties().contains ("plain"))
+    {
+        g.setFont (font (13.0f));
+        const auto words = s.getTextFromValue (s.getValue());
+        for (int part = 0; part < 2; ++part)                       // readable on both halves
+        {
+            Graphics::ScopedSaveState state (g);
+            if (part == 0) g.excludeClipRegion (filled.toNearestInt()); else g.reduceClipRegion (filled.toNearestInt());
+            g.setColour (part == 0 ? now.text : ink);
+            g.drawText (words, r, Justification::centred, false);
+        }
+    }
 }
 
 //==============================================================================
@@ -63,8 +104,8 @@ static TextLayout helpLayout (const String& t)
 {
     AttributedString s;
     s.setLineSpacing (1.0f);
-    s.append (t.upToFirstOccurrenceOf ("\n", false, false) + "\n", font (16.0f, true), text);
-    s.append (t.fromFirstOccurrenceOf ("\n", false, false), font (15.0f), text);
+    s.append (t.upToFirstOccurrenceOf ("\n", false, false) + "\n", font (16.0f, true), now.text);
+    s.append (t.fromFirstOccurrenceOf ("\n", false, false), font (15.0f), now.text);
     TextLayout l;
     l.createLayoutWithBalancedLineLengths (s, 290.0f);
     return l;
@@ -79,8 +120,7 @@ Rectangle<int> Look::getTooltipBounds (const String& t, Point<int> pos, Rectangl
 void Look::drawTooltip (Graphics& g, const String& t, int w, int h)
 {
     const auto r = Rectangle<int> (w, h).toFloat();
-    g.setColour (well); g.fillRoundedRectangle (r, 6);
-    g.setColour (dim);  g.drawRoundedRectangle (r.reduced (0.5f), 6, 1);
+    drawBox (g, r, now.well);
     helpLayout (t).draw (g, r.withTrimmedLeft (12).withTrimmedTop (9));
 }
 String helpFor (const Component* c, Point<int> p)
@@ -125,15 +165,16 @@ String Segments::helpAt (Point<int> p) const
 void Segments::paint (Graphics& g) { drawOptions (g, getLocalBounds(), options, selected, isEnabled()); }
 void drawOptions (Graphics& g, Rectangle<int> area, const StringArray& options, int selected, bool enabled)
 {
-    const auto r = area.toFloat();
-    g.setColour (well); g.fillRoundedRectangle (r, 5);
+    const auto r = slim (area);
     const float w = r.getWidth() / (float) options.size();
+    drawBox (g, r, now.well, enabled ? 1.0f : 0.4f);
     for (int i = 0; i < options.size(); ++i)
     {
-        const auto c = Rectangle<float> (r.getX() + (float) i * w, r.getY(), w, r.getHeight());
-        if (i == selected) { g.setColour (accent); g.fillRoundedRectangle (c.reduced (2), 4); }
-        g.setColour ((i == selected ? ink : text).withAlpha (enabled ? 1.0f : 0.4f));
-        g.setFont (font (15.0f));
+        const auto c = r.withX (r.getX() + (float) i * w).withWidth (w);
+        if (i > 0) { g.setColour (now.frame.withAlpha (0.4f)); g.fillRect (c.withWidth (1).reduced (0, 1)); }
+        if (i == selected) { g.setColour (now.accent.withAlpha (enabled ? 1.0f : 0.35f)); g.fillRect (c.getIntersection (r.reduced (1))); }
+        g.setColour (i == selected && enabled ? now.onAccent : now.text.withAlpha (enabled ? 1.0f : 0.5f));
+        g.setFont (font (14.5f));
         g.drawFittedText (options[i], c.reduced (3, 0).toNearestInt(), Justification::centred, 1, 0.7f);
     }
 }
@@ -152,7 +193,7 @@ static void drawChordName (Graphics& g, const String& name, Rectangle<float> r, 
 
 static void drawBassGrip (Graphics& g, Rectangle<int> r, Colour back, Colour front)
 {
-    g.setColour (back); g.fillRoundedRectangle (r.toFloat(), 4);
+    g.setColour (back); g.fillRect (r);
     g.setColour (front); g.setFont (font (12.0f, true));
     g.drawText ("Bass", r, Justification::centred, false);
 }
@@ -173,25 +214,25 @@ void Pad::refresh()
 }
 void Pad::paint (Graphics& g)
 {
-    auto r = getLocalBounds().toFloat();
+    const auto r = getLocalBounds().toFloat();
     const auto colour = row == theory::leadRow ? tense : degreeColour (degree);
     const bool on = lit || pressed;
     const bool solid = row == theory::scaleRow || on;
-    g.setColour (on ? accent : solid ? colour : panel);
-    g.fillRoundedRectangle (r, 6);
-    if (! solid) { g.setColour (colour); g.fillRoundedRectangle (r.removeFromLeft (4), 2); }
-    if (isMouseOver() && ! on) { g.setColour (Colours::white.withAlpha (0.10f)); g.fillRoundedRectangle (getLocalBounds().toFloat(), 6); }
+    const auto words = on ? now.onAccent : solid ? ink : now.text;
+    drawBox (g, r, on ? now.accent : solid ? colour : now.well);
+    if (! solid) { g.setColour (colour); g.fillRect (r.reduced (1).removeFromLeft (5)); }
+    if (isMouseOver() && ! on) { g.setColour ((solid ? juce::Colours::white : now.text).withAlpha (solid ? 0.18f : 0.08f)); g.fillRect (r.reduced (1)); }
 
-    auto t = getLocalBounds().toFloat().reduced (12, 7);
-    g.setColour (solid ? ink.withAlpha (0.8f) : dim);
+    auto t = r.reduced (12, 6);
+    g.setColour (solid ? words.withAlpha (0.8f) : now.dim);
     g.setFont (font (14.0f));
     g.drawText (label, t.removeFromTop (18), Justification::topLeft, false);
-    g.setColour (solid ? ink : text);
-    drawChordName (g, name, isMouseOver() ? t.withRight ((float) bassArea().getX() - 2) : t, row == theory::scaleRow ? 25.0f : 19.0f);
-    if (isMouseOver()) drawBassGrip (g, bassArea(), solid ? ink : line, text);
+    g.setColour (words);
+    drawChordName (g, name, isMouseOver() ? t.withRight ((float) bassArea().getX() - 2) : t, row == theory::scaleRow ? 23.0f : 18.0f);
+    if (isMouseOver()) drawBassGrip (g, bassArea(), on ? now.onAccent : solid ? ink : now.hover, on ? now.accent : solid ? pale : now.text);
 
     const auto a = addArea().toFloat().withSizeKeepingCentre (10, 10);
-    g.setColour (solid ? ink.withAlpha (0.8f) : dim);
+    g.setColour (solid ? words.withAlpha (0.8f) : now.dim);
     g.fillRect (a.withSizeKeepingCentre (10, 1.8f)); g.fillRect (a.withSizeKeepingCentre (1.8f, 10));
 }
 void Pad::mouseDown (const MouseEvent& e)
@@ -228,8 +269,8 @@ void Slot::paint (Graphics& g)
     const auto r = getLocalBounds().toFloat();
     if (! c.valid())
     {
-        g.setColour (well); g.fillRoundedRectangle (r, 6);
-        g.setColour (dim); g.setFont (font (15.0f));
+        drawBox (g, r, now.panel, 0.5f);
+        g.setColour (now.dim); g.setFont (font (14.0f));
         g.drawText (String (index + 1), r, Justification::centred, false);
     }
     else
@@ -237,50 +278,52 @@ void Slot::paint (Graphics& g)
         // Two tones, two buttons: the top half plays the chord, the bottom half has - and + for its length.
         const auto bottom = lengthArea(), top = getLocalBounds().withBottom (bottom.getY());
         const auto mouse = getMouseXYRelative();
-        const auto half = [&] (Rectangle<int> area, Colour colour)
+        const auto half = [&] (Rectangle<int> area, Colour colour, Colour front)
         {
-            Graphics::ScopedSaveState state (g);
-            g.reduceClipRegion (area);
-            g.setColour (isMouseOver() && area.contains (mouse) ? colour.brighter (0.12f) : colour);
-            g.fillRoundedRectangle (r, 6);
+            g.setColour (isMouseOver() && area.contains (mouse) ? colour.interpolatedWith (front, 0.12f) : colour);
+            g.fillRect (area);
         };
-        half (top, light ? accent : line);
+        const auto settings = proc.sketchSettings();                    // the same colour as in Sketchpad
+        const auto info = theory::identifyChord (c, theory::sketchPool (settings.scale), settings);
+        half (top, info.to >= 0 ? tense : degreeColour (info.degree), pale);
         const auto words = bottom.withTrimmedLeft (minusArea().getWidth()).withTrimmedRight (plusArea().getWidth());
-        if (! words.isEmpty()) half (words, panel);
-        half (minusArea(), panel);
-        half (plusArea(), panel);
+        if (! words.isEmpty()) half (words, now.well, now.text);
+        half (minusArea(), now.well, now.text);
+        half (plusArea(), now.well, now.text);
+        g.setColour (now.frame); g.drawRect (getLocalBounds()); g.fillRect (0, bottom.getY() - 1, getWidth(), 1);
 
-        g.setColour (light ? ink : text);
-        auto space = top.toFloat().withTrimmedLeft (compact ? 10.0f : 12.0f).withTrimmedRight ((compact ? 4.0f : 26.0f) + (proc.hasOwnRhythm (index) ? 10.0f : 0.0f));
+        const float middle = (float) top.getCentreY(), left = light ? 21.0f : compact ? 8.0f : 10.0f;
+        g.setColour (ink);
+        if (light) { Path p; p.addTriangle (8, middle - 5, 8, middle + 5, 16, middle); g.fillPath (p); }
+        auto space = top.toFloat().withTrimmedLeft (left).withTrimmedRight ((compact ? 4.0f : 26.0f) + (proc.hasOwnRhythm (index) ? 10.0f : 0.0f));
         if (isMouseOver()) space.setRight ((float) bassArea().getX() - 2);
-        drawChordName (g, String::fromUTF8 (theory::chordName (c).c_str()), space, 18.0f);
-        if (isMouseOver()) drawBassGrip (g, bassArea(), light ? ink : well, text);
+        drawChordName (g, String::fromUTF8 (theory::chordName (c).c_str()), space, 17.0f);
+        if (isMouseOver()) drawBassGrip (g, bassArea(), ink, pale);
         const auto x = removeArea().toFloat().withSizeKeepingCentre (8, 8);
-        g.setColour (light ? ink.withAlpha (0.8f) : dim);
+        g.setColour (ink.withAlpha (0.8f));
         if (! compact) { g.drawLine ({ x.getTopLeft(), x.getBottomRight() }, 1.6f); g.drawLine ({ x.getBottomLeft(), x.getTopRight() }, 1.6f); }
 
         if (proc.hasOwnRhythm (index))                        // it has its own rhythm
         {
-            g.setColour ((light ? ink : moving).withAlpha (proc.rhythmOn() ? 1.0f : 0.4f));
+            g.setColour (ink.withAlpha (proc.rhythmOn() ? 1.0f : 0.4f));
             g.fillEllipse (Rectangle<float> (7, 7).withCentre ({ (float) getWidth() - (compact ? 9.0f : 30.0f), (float) top.getCentreY() }));
         }
 
-        g.setColour (text);
+        g.setColour (now.text);
         g.setFont (font (14.0f));
         const int beats = proc.getBeats (index), edge = compact ? 22 : 26;
         g.drawFittedText (lengthText (beats), bottom.reduced (edge - 2, 0), Justification::centred, 1, 0.75f);
         const auto sign = [&] (Rectangle<int> area, int direction)
         {
             const auto a = area.toFloat();
-            g.setColour (text.withAlpha (proc.steppedBeats (index, direction) == beats ? 0.25f : 1.0f));   // faint at the limit
+            g.setColour (now.text.withAlpha (proc.steppedBeats (index, direction) == beats ? 0.25f : 1.0f));   // faint at the limit
             g.fillRect (a.withSizeKeepingCentre (10, 1.8f));
             if (direction > 0) g.fillRect (a.withSizeKeepingCentre (1.8f, 10));
         };
         sign (bottom.withWidth (edge), -1);
         sign (bottom.withLeft (getWidth() - edge), 1);
     }
-    if (selected && c.valid()) { g.setColour (accent); g.drawRoundedRectangle (r.reduced (1), 6, 2); }
-    if (over) { g.setColour (accent); g.drawRoundedRectangle (r.reduced (1), 6, 2); }
+    if (over || light || (selected && c.valid())) { g.setColour (now.accent); g.drawRect (getLocalBounds(), 2); }
 }
 String Slot::lengthText (int b) const
 {
@@ -349,9 +392,9 @@ bool DragHandle::ready() const
 void DragHandle::paint (Graphics& g)
 {
     const bool on = ready();
-    g.setColour (on ? stable : well); g.fillRoundedRectangle (getLocalBounds().toFloat(), 5);
-    g.setColour (on ? ink : dim); g.setFont (font (15.0f, true));
-    g.drawFittedText (bassOnly ? "Drag bass" : "Drag chords", getLocalBounds().reduced (3, 0), Justification::centred, getHeight() > 40 ? 2 : 1, 0.8f);
+    drawBox (g, slim (getLocalBounds()), on ? stable : now.ground, on ? 1.0f : 0.4f);
+    g.setColour (on ? ink : now.dim); g.setFont (font (14.5f, true));
+    g.drawFittedText (bassOnly ? "Drag bass" : "Drag chords", getLocalBounds().reduced (getHeight() > 40 ? 16 : 3, 0), Justification::centred, getHeight() > 40 ? 2 : 1, 0.8f);
 }
 File writeMidiFile (const MidiFile& midi, const String& name)
 {
@@ -415,7 +458,7 @@ void Keyboard::paint (Graphics& g)
     {
         const float x0 = keyBounds (a).getX(), x1 = b >= high ? (float) getWidth() : keyBounds (b).getRight();
         g.setColour (c); g.fillRect (x0 + 1, 15.0f, x1 - x0 - 2, 3.0f);
-        g.setFont (font (13.0f));
+        g.setFont (font (13.0f)); g.setColour (now.text);
         g.drawText (t, Rectangle<float> (x0 + 1, 0, x1 - x0, 14), Justification::centredLeft, false);
     };
     if (trig)
@@ -423,7 +466,7 @@ void Keyboard::paint (Graphics& g)
         const auto& z = proc.keyLayout();
         zone (z.slotLow, z.slotHigh, "Slots 1-" + String (z.slotHigh - z.slotLow + 1), moving);
         zone (z.padLow, z.padHigh, "Chords", stable);
-        zone (z.melodyLow, high, "Melody", dim);
+        zone (z.melodyLow, high, "Melody", now.dim);
     }
     for (int black = 0; black < 2; ++black)
         for (int n = low; n <= high; ++n)
@@ -431,8 +474,9 @@ void Keyboard::paint (Graphics& g)
             if (isBlack (n) != (black == 1)) continue;
             const auto r = keyBounds (n).reduced (0.75f, 0);
             const bool on = proc.sounding[(size_t) n].load() || proc.pressed[(size_t) n].load();
-            g.setColour (on ? tense : black ? ink : Colour (0xffe6e1d5));
-            g.fillRoundedRectangle (r, 2.5f);
+            g.setColour (on ? tense : black ? now.blackKey : now.whiteKey);
+            g.fillRect (r);
+            if (! black || on) { g.setColour (now.frame.withAlpha (black ? 1.0f : 0.5f)); g.drawRect (r, 0.75f); }
             if (n % 12 == 0)
             {
                 g.setColour (ink.withAlpha (0.75f)); g.setFont (font (12.0f));
@@ -536,8 +580,9 @@ void MelodyPanel::tick()
 }
 void MelodyPanel::paint (Graphics& g)
 {
-    g.fillAll (ground);
-    g.setColour (text); g.setFont (font (20.0f, true));
+    g.fillAll (now.gap);
+    g.setColour (now.ground); g.fillRect (4, 4, getWidth() - 8, getHeight() - 8);
+    g.setColour (now.text); g.setFont (font (20.0f, true));
     g.drawText ("Chords from a melody", 20, 6, 304, 26, Justification::centredLeft, false);
 
     String status;
@@ -551,12 +596,12 @@ void MelodyPanel::paint (Graphics& g)
         status = String ((int) melody.notes.size()) + " notes, " + String (bars) + (bars == 1 ? " bar" : " bars")
                + (used > 0 && used < bars ? ". Chords cover the first " + String (used) + "." : ". Click a row to hear it.");
     }
-    g.setColour (dim); g.setFont (font (15.0f));
+    g.setColour (now.dim); g.setFont (font (15.0f));
     g.drawFittedText (status, 20, 34, 304, 38, Justification::topLeft, 2, 1.0f);
 
     // The melody, drawn as a piano roll
     const Rectangle<float> roll (20, 80, 304, 140);
-    g.setColour (well); g.fillRoundedRectangle (roll, 6);
+    drawBox (g, roll, now.well);
     if (! melody.notes.empty())
     {
         int lo = 127, hi = 0;
@@ -565,22 +610,22 @@ void MelodyPanel::paint (Graphics& g)
         const auto in = roll.reduced (10);
         const float h = jmin (10.0f, in.getHeight() / (float) (hi - lo + 1));
         const float top = in.getCentreY() - h * (float) (hi - lo + 1) * 0.5f;
-        g.setColour (panel);
+        g.setColour (now.panel);
         const int step = melody.beatsPerBar * jmax (1, (int) (len / (float) melody.beatsPerBar / 32.0f));
         for (int b = 0; b <= (int) len; b += step) g.fillRect (in.getX() + in.getWidth() * (float) b / len, in.getY(), 1.0f, in.getHeight());
-        g.setColour (moving);
+        g.setColour (lineColour (moving));
         for (auto& n : melody.notes)
         {
             const float x = in.getX() + in.getWidth() * (float) n.start / len;
             const float w = jmin (in.getRight() - x, jmax (2.0f, in.getWidth() * (float) n.length / len - 1.0f));
-            g.fillRoundedRectangle (x, top + h * (float) (hi - n.pitch), w, jmax (2.0f, h - 1), 1.5f);
+            g.fillRect (x, top + h * (float) (hi - n.pitch), w, jmax (2.0f, h - 1));
         }
     }
 
     if (variations.empty())
     {
-        g.setColour (well); g.fillRoundedRectangle (336, 6, 624, 340, 6);
-        g.setColour (dim); g.setFont (font (16.0f));
+        drawBox (g, { 336, 8, 624, 332 }, now.well);
+        g.setColour (now.dim); g.setFont (font (16.0f));
         g.drawFittedText ("Eight chord versions of your melody will show up here.", 436, 150, 424, 60, Justification::centred, 2);
         return;
     }
@@ -589,16 +634,16 @@ void MelodyPanel::paint (Graphics& g)
         const auto& v = variations[(size_t) i];
         const bool sel = i == selected;
         auto r = rowBounds (i).toFloat();
-        g.setColour (sel ? accent : i == hover ? line : panel); g.fillRoundedRectangle (r, 6);
-        g.setColour (sel ? ink : text); g.setFont (font (16.0f, true));
+        drawBox (g, r, sel ? now.accent : i == hover ? now.hover : now.well);
+        g.setColour (sel ? now.onAccent : now.text); g.setFont (font (16.0f, true));
         g.drawText (v.name, r.removeFromLeft (100).withTrimmedLeft (12), Justification::centredLeft, false);
-        g.setColour (sel ? ink.withAlpha (0.8f) : dim); g.setFont (font (14.0f));
+        g.setColour (sel ? now.onAccent.withAlpha (0.85f) : now.dim); g.setFont (font (14.0f));
         g.drawText (String (roundToInt (v.fit * 100)) + "% fit", r.removeFromRight (62).withTrimmedRight (10), Justification::centredRight, false);
         const float w = r.getWidth() / (float) jmax (4, (int) v.chords.size());
         for (int c = 0; c < (int) v.chords.size(); ++c)
         {
             auto cell = Rectangle<float> (r.getX() + w * (float) c, r.getY(), w, r.getHeight()).reduced (2, 6);
-            g.setColour (degreeColour (v.functions[(size_t) c])); g.fillRoundedRectangle (cell, 4);
+            drawBox (g, cell, degreeColour (v.functions[(size_t) c]));
             g.setColour (ink); g.setFont (font (15.0f, true));
             g.drawFittedText (String (theory::chordName (v.chords[(size_t) c])), cell.reduced (3, 0).toNearestInt(), Justification::centred, 1, 0.65f);
         }
@@ -614,6 +659,7 @@ ChordShaperEditor::ChordShaperEditor (ChordShaperProcessor& p)
       inversion (p, "inversion", StringArray (help::inversions, numElementsInArray (help::inversions))),
       octave (p, "octave", { help::octave }), handle (p, false), bassHandle (p, true), keyboard (p), melodyPanel (p), sketchpad (p), rhythmpad (p)
 {
+    dark = ui::isDark(); ui::useDark (dark); look.updateColours();   // before anything takes its colours from them
     setLookAndFeel (&look);
     helpWindow.setLookAndFeel (&look);
     addAndMakeVisible (content);
@@ -668,11 +714,11 @@ ChordShaperEditor::ChordShaperEditor (ChordShaperProcessor& p)
 
     content.addAndMakeVisible (openSketchpad);
     openSketchpad.setTooltip (help::sketchpad);
-    openSketchpad.getProperties().set ("outline", true);
+    openSketchpad.getProperties().set ("screen", true);
     openSketchpad.onClick = [this] { showSketchpad (true); };
     content.addAndMakeVisible (openRhythmpad);
     openRhythmpad.setTooltip (help::rhythmpad);
-    openRhythmpad.getProperties().set ("outline", true);
+    openRhythmpad.getProperties().set ("screen", true);
     openRhythmpad.onClick = [this] { showRhythmpad (true); };
     content.addChildComponent (drums);
     drums.setTooltip (help::drums);
@@ -721,7 +767,7 @@ void ChordShaperEditor::setupCombo (ComboBox& c, const char* id)
     comboAttachments.add (new ComboAttachment (proc.params, id, c));
 }
 
-void ChordShaperEditor::paint (Graphics& g) { g.fillAll (ui::ground); }
+void ChordShaperEditor::paint (Graphics& g) { g.fillAll (ui::now.gap); }
 
 void ChordShaperEditor::resized()
 {
@@ -736,14 +782,14 @@ void ChordShaperEditor::layout()
     const bool sketch = sketchpad.isVisible();
     if (rhythmpad.isVisible())
     {
-        genre.setBounds (146, 18, 166, 32); rhythm.setBounds (320, 18, 90, 32); drums.setBounds (418, 18, 102, 32); sound.setBounds (644, 18, 134, 32);
+        genre.setBounds (158, 18, 154, 32); rhythm.setBounds (320, 18, 90, 32); drums.setBounds (418, 18, 102, 32); sound.setBounds (644, 18, 134, 32);
     }
-    else rhythm.setBounds (190, 410, 82, 32);
+    else rhythm.setBounds (170, 410, 78, 32);
     if (rhythmpad.isVisible()) {}
-    else if (sketch) { key.setBounds (146, 18, 66, 32); scale.setBounds (220, 18, 154, 32); sound.setBounds (644, 18, 134, 32); }
+    else if (sketch) { key.setBounds (190, 18, 58, 32); scale.setBounds (254, 18, 138, 32); sound.setBounds (644, 18, 134, 32); }
     else        { key.setBounds (166, 18, 84, 32); scale.setBounds (258, 18, 154, 32); sound.setBounds (636, 18, 140, 32); }
-    if (sketch) genre.setBounds (382, 18, 136, 32);
-    detect.setBounds (420, 18, 156, 32); closeSketchpad.setBounds (526, 18, 110, 32);
+    if (sketch) genre.setBounds (398, 18, 130, 32);
+    detect.setBounds (420, 18, 156, 32); closeSketchpad.setBounds (534, 18, 104, 32);
     sketchpad.setBounds (0, ui::Sketchpad::top, designW, 490);
     rhythmpad.setBounds (0, ui::Rhythmpad::top, designW, 490);
     volume.setBounds (786, 18, 98, 32); helpButton.setBounds (896, 18, 64, 32);
@@ -760,8 +806,8 @@ void ChordShaperEditor::layout()
     smooth.setBounds (642, 324, 102, 32); bass.setBounds (750, 324, 102, 32); keys.setBounds (858, 324, 102, 32);
     strum.setBounds (108, 364, 200, 32); human.setBounds (400, 364, 160, 32); melody.setBounds (642, 364, 210, 32); slotKeys.setBounds (858, 364, 102, 32);
 
-    play.setBounds (20, 410, 64, 32); sync.setBounds (90, 410, 94, 32); presets.setBounds (278, 410, 108, 32); clear.setBounds (392, 410, 54, 32);
-    openSketchpad.setBounds (452, 410, 90, 32); openRhythmpad.setBounds (548, 410, 92, 32); fromMelody.setBounds (646, 410, 146, 32); handle.setBounds (798, 410, 86, 32); bassHandle.setBounds (888, 410, 72, 32);
+    play.setBounds (20, 410, 56, 32); sync.setBounds (80, 410, 86, 32); presets.setBounds (252, 410, 96, 32); clear.setBounds (352, 410, 48, 32);
+    openSketchpad.setBounds (404, 410, 140, 32); openRhythmpad.setBounds (548, 410, 110, 32); fromMelody.setBounds (662, 410, 136, 32); handle.setBounds (802, 410, 84, 32); bassHandle.setBounds (890, 410, 70, 32);
     melodyPanel.setBounds (0, 58, designW, 348);
     for (int i = 0; i < slots.size(); ++i) slots[i]->setBounds (20 + i % 8 * 118, i < 8 ? 450 : 498, 114, 44);
     keyboard.setBounds (20, 552, 940, 76);
@@ -769,13 +815,18 @@ void ChordShaperEditor::layout()
 
 void ChordShaperEditor::Content::paint (Graphics& g)
 {
-    g.setColour (ui::text);
-    g.setFont (ui::font (22.0f, true));
-    g.drawText (e.sketchpad.isVisible() ? "Sketchpad" : e.rhythmpad.isVisible() ? "Rhythmpad" : "ChordShaper", 20, 18, 140, 32, Justification::centredLeft, false);
+    const auto section = [&g] (int top, int bottom) { g.setColour (ui::now.ground); g.fillRect (4, top, designW - 8, bottom - top); };
+    section (4, 58); section (550, designH - 4);
+    if (e.sketchpad.isVisible() || e.rhythmpad.isVisible()) section (446, 546);
+    else { section (62, 274); section (278, 402); section (406, 546); }
+
+    g.setColour (ui::now.text);
+    g.setFont (ui::font (19.0f, true));
+    g.drawText (e.sketchpad.isVisible() ? "ProgressionShaper" : e.rhythmpad.isVisible() ? "RhythmShaper" : "ChordShaper", 20, 18, 170, 32, Justification::centredLeft, false);
     if (e.sketchpad.isVisible() || e.rhythmpad.isVisible()) return;               // they draw the rest themselves
 
-    g.setFont (ui::font (15.0f));
-    g.setColour (ui::dim);
+    g.setFont (ui::font (14.5f));
+    g.setColour (ui::now.dim);
     const auto label = [&g] (const char* t, int x, int y, int w, Justification j = Justification::centredLeft) { g.drawText (t, x, y, w, 32, j, false); };
     label ("Sound", 576, 18, 52, Justification::centredRight);
     label ("In key", 20, 84, 84); label ("Leads to", 20, 154, 84); label ("Borrowed", 20, 222, 84);
@@ -926,10 +977,23 @@ void ChordShaperEditor::toggleListening()
     });
 }
 
+// Follows the desktop's light or dark setting, also while the window is open.
+void ChordShaperEditor::updateTheme()
+{
+    const bool d = ui::isDark();
+    if (d == dark) return;
+    dark = d;
+    ui::useDark (dark); look.updateColours();
+    sendLookAndFeelChange();
+    helpWindow.sendLookAndFeelChange();
+    repaint();
+}
+
 void ChordShaperEditor::timerCallback()
 {
+    if (++ticks % 15 == 0) updateTheme();                            // twice a second
     const int hash = proc.choice ("key") + 12 * (proc.choice ("scale") + 32 * proc.choice ("type"));
-    if (hash != lastKeyHash) { lastKeyHash = hash; for (auto* p : pads) p->refresh(); }
+    if (hash != lastKeyHash) { lastKeyHash = hash; for (auto* p : pads) p->refresh(); content.repaint(); }
 
     if (helpWindow.on != proc.showHelp) setHelp (proc.showHelp);     // a saved set was loaded while the window was open
     if (sketchpad.isVisible() != proc.showSketchpad) showSketchpad (proc.showSketchpad);

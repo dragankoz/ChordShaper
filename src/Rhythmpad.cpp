@@ -5,7 +5,6 @@ using namespace juce;
 // The Rhythmpad screen. The example rhythms, and what each one plays, are in Rhythm.h.
 namespace ui
 {
-static const Colour stage { 0xff233640 }, side { 0xff1b2b33 }, oddBeat { 0xff1d2e36 };
 static constexpr int stepSizes[] { 2, 4, 8, 16, 12 };
 static String noteName (int n) { return MidiMessage::getMidiNoteName (n, true, true, 3); }
 static double nowMs() { return Time::getMillisecondCounterHiRes(); }
@@ -26,7 +25,6 @@ Rhythmpad::Rhythmpad (ChordShaperProcessor& p)
     direction.onPick = [this] (int i) { change ([i] (auto& x) { if (i == theory::arpRandom && x.direction == i) ++x.seed; x.direction = i; x.edited = true; }); hear (true); };
     octaves.onPick = [this] (int i) { change ([i] (auto& x) { x.octaves = i + 1; x.edited = true; }); hear (true); };
 
-    dice.getProperties().set ("outline", true);
     left.setButtonText (String::fromUTF8 ("\xe2\x80\xb9")); right.setButtonText (String::fromUTF8 ("\xe2\x80\xba"));
     button (dice, help::dice, [this] { random(); });
     button (shared, help::useShared, [this] { keep(); proc.useSharedRhythm (slot); one = false; refresh(); });
@@ -42,7 +40,7 @@ Rhythmpad::Rhythmpad (ChordShaperProcessor& p)
     const auto slider = [this] (Slider& s, const char* tip, int low, std::function<void()> moving)
     {
         s.setSliderStyle (Slider::LinearHorizontal); s.setTextBoxStyle (Slider::NoTextBox, true, 0, 0);
-        s.setRange (low, 100, 1); s.setTooltip (tip); addAndMakeVisible (s);
+        s.getProperties().set ("plain", true); s.setRange (low, 100, 1); s.setTooltip (tip); addAndMakeVisible (s);
         s.onDragStart = [this] { keep(); };
         s.onValueChange = std::move (moving);
     };
@@ -283,10 +281,10 @@ static void drawSmall (Graphics& g, const theory::Rhythm& r, float x0, float y0,
 
 void Rhythmpad::paint (Graphics& g)
 {
-    g.fillAll (ground);
+    g.fillAll (now.gap);
     g.setOrigin (0, -top);
-    g.setColour (stage); g.fillRect (0, 62, getWidth(), 382);
-    g.setColour (side);  g.fillRect (0, 62, 204, 382);
+    g.setColour (now.ground);
+    g.fillRect (4, 62, 198, 380); g.fillRect (206, 62, getWidth() - 210, 380); g.fillRect (4, 446, getWidth() - 8, 100);
 
     const auto r = viewed();
     const int total = r.total();
@@ -295,14 +293,14 @@ void Rhythmpad::paint (Graphics& g)
     const float cell = (float) gridW / (float) total;
 
     // The rhythm in use, and the examples
-    g.setColour (text); g.setFont (font (17.0f, true));
+    g.setColour (now.text); g.setFont (font (17.0f, true));
     g.drawFittedText (r.name, 20, 66, 176, 22, Justification::centredLeft, 1, 0.7f);
     int others = 0;
     for (int i = 0; i < proc.numSlots; ++i) others += proc.getSlot (i).valid() && proc.hasOwnRhythm (i) ? 1 : 0;
     const auto chordText = String::fromUTF8 (theory::chordName (chord).c_str());
     String about = ! one ? "All chords" + (others > 0 ? " but " + String (others) : String()) : proc.hasOwnRhythm (slot) ? "Only on " + chordText : chordText + " uses the shared one";
     if (r.edited) about << ", edited";
-    g.setColour (dim); g.setFont (font (14.0f));
+    g.setColour (now.dim); g.setFont (font (14.0f));
     g.drawFittedText (about, 20, 88, 176, 18, Justification::centredLeft, 1, 0.7f);
 
     const auto list = examples();
@@ -311,10 +309,10 @@ void Rhythmpad::paint (Graphics& g)
         const auto& x = list[(size_t) i];
         const auto area = listArea (i);
         const bool on = String (x.name) == r.name;
-        g.setColour (on ? accent : i == hover ? line : well); g.fillRoundedRectangle (area.toFloat(), 5);
-        g.setColour (on ? ink : text); g.setFont (font (14.5f));
+        drawBox (g, area.toFloat(), on ? now.accent : i == hover ? now.hover : now.well);
+        g.setColour (on ? now.onAccent : now.text); g.setFont (font (14.5f));
         g.drawText (x.name, area.getX() + 11, area.getY() + 2, 160, 18, Justification::centredLeft, false);
-        g.setColour (on ? ink : x.held ? stable : moving);
+        g.setColour (on ? now.onAccent : lineColour (x.held ? stable : moving));
         drawSmall (g, x, (float) area.getX() + 11, (float) area.getY() + 21, 156);
     }
 
@@ -325,12 +323,14 @@ void Rhythmpad::paint (Graphics& g)
     {
         for (int i = 0; i < total; ++i)
         {
-            g.setColour (i == step ? line : i * 4 / r.steps % 2 ? oddBeat : well);
-            g.fillRoundedRectangle ((float) area.getX() + (float) i * cell, (float) area.getY(), cell - 2, (float) area.getHeight(), 3);
+            const Rectangle<float> c ((float) area.getX() + (float) i * cell, (float) area.getY(), cell, (float) area.getHeight());
+            g.setColour (i == step ? now.cellA.interpolatedWith (now.accent, 0.3f) : i * 4 / r.steps % 2 ? now.cellB : now.cellA); g.fillRect (c);
+            g.setColour (now.frame.withAlpha (i * 4 % r.steps == 0 ? 0.7f : 0.25f)); g.fillRect (c.withWidth (1));
         }
+        g.setColour (now.frame); g.drawRect (area);
     };
     const int rulerY = r.arp ? 148 : 112;
-    g.setColour (dim); g.setFont (font (13.0f));
+    g.setColour (now.dim); g.setFont (font (13.0f));
     for (int b = 0; b < 4 * r.bars; ++b)
         g.drawText (r.bars > 1 ? String (b / 4 + 1) + "." + String (b % 4 + 1) : "Beat " + String (b + 1), gridX + b * gridW / (4 * r.bars) + 2, rulerY, 60, 20, Justification::centredLeft, false);
 
@@ -343,19 +343,20 @@ void Rhythmpad::paint (Graphics& g)
             if (const int n = r.hits[(size_t) lane][(size_t) i])
             {
                 const bool on = step >= i && step < i + n;
-                const auto note = Rectangle<float> ((float) gridX + (float) i * cell, (float) area.getY(), (float) n * cell - 2, (float) area.getHeight());
-                g.setColour ((on ? accent : bass ? tense : r.arp ? moving : stable).withMultipliedAlpha ((on ? 1.0f : 0.45f + 0.0055f * (float) r.loud[(size_t) i]) * (silent ? 0.3f : 1.0f)));
-                g.fillRoundedRectangle (note, 3);
+                const auto note = Rectangle<float> ((float) gridX + (float) i * cell, (float) area.getY(), (float) n * cell + (i + n < total ? 1.0f : 0.0f), (float) area.getHeight());
+                drawBox (g, note, now.cellA);
+                g.setColour ((on ? now.accent : bass ? tense : r.arp ? moving : stable).withMultipliedAlpha ((on ? 1.0f : 0.45f + 0.0055f * (float) r.loud[(size_t) i]) * (silent ? 0.3f : 1.0f)));
+                g.fillRect (note.reduced (1));
                 g.setColour (ink.withAlpha (0.3f));
-                for (int k = 1; k < n; ++k) g.fillRect (note.getX() + (float) k * cell - 2, note.getY(), 2.0f, note.getHeight());
+                for (int k = 1; k < n; ++k) g.fillRect (note.getX() + (float) k * cell, note.getY() + 1, 1.0f, note.getHeight() - 2);
             }
-        if (bass) label (silent ? String ("Bass is off") : notes.bass.empty() ? String ("Bass") : "Bass " + noteName (notes.bass[0]), area.getY(), area.getHeight(), text);
-        else if (r.arp) label ("Steps", area.getY(), area.getHeight(), text);
+        if (bass) label (silent ? String ("Bass is off") : notes.bass.empty() ? String ("Bass") : "Bass " + noteName (notes.bass[0]), area.getY(), area.getHeight(), now.text);
+        else if (r.arp) label ("Steps", area.getY(), area.getHeight(), now.text);
         else
         {
-            label ("Whole chord", area.getY() + 2, 20, text);
+            label ("Whole chord", area.getY() + 2, 20, now.text);
             for (int i = 0; i < jmin (7, (int) notes.chord.size()); ++i)
-                label (noteName (notes.chord[notes.chord.size() - 1 - (size_t) i]), area.getY() + 24 + i * 17, 17, dim, 13.0f);
+                label (noteName (notes.chord[notes.chord.size() - 1 - (size_t) i]), area.getY() + 24 + i * 17, 17, now.dim, 13.0f);
         }
     }
 
@@ -365,7 +366,7 @@ void Rhythmpad::paint (Graphics& g)
         const Rectangle<int> area (gridX, 201, gridW, 88);
         cells (area);
         const int low = tones.front(), high = tones.back() + 12 * (r.octaves - 1);
-        label (noteName (high), area.getY() + 1, 16, dim, 13.0f); label (noteName (low), area.getBottom() - 17, 16, dim, 13.0f);
+        label (noteName (high), area.getY() + 1, 16, now.dim, 13.0f); label (noteName (low), area.getBottom() - 17, 16, now.dim, 13.0f);
         std::vector<theory::RhythmEvent> events;
         const int perBar = proc.getBeatsPerBar();
         theory::rhythmEvents (r, one || ! chord.valid() ? 0.0 : proc.rhythmPhase (slot), r.bars * perBar, perBar, tones, 0, events);
@@ -373,45 +374,45 @@ void Rhythmpad::paint (Graphics& g)
         {
             if (e.lane != theory::chordLane) continue;
             const bool on = step >= e.step && step < e.step + e.span;
-            const float w = (float) jmin (e.span, total - e.step) * cell - 2;
+            const float w = (float) jmin (e.span, total - e.step) * cell + (e.step + e.span < total ? 1.0f : 0.0f);
             const auto note = Rectangle<float> ((float) gridX + (float) e.step * cell, (float) area.getY() + 2 + 69.0f * (1.0f - (float) (e.note - low) / (float) jmax (1, high - low)), w, 15);
-            g.setColour (on ? accent : moving); g.fillRoundedRectangle (note, 3);
-            if (w > 26) { g.setColour (ink); g.setFont (font (12.5f)); g.drawFittedText (noteName (e.note), note.reduced (3, 0).toNearestInt(), Justification::centredLeft, 1, 0.8f); }
+            drawBox (g, note, on ? now.accent : moving);
+            if (w > 26) { g.setColour (on ? now.onAccent : ink); g.setFont (font (12.5f)); g.drawFittedText (noteName (e.note), note.reduced (3, 0).toNearestInt(), Justification::centredLeft, 1, 0.8f); }
         }
-        g.setColour (text); g.setFont (font (14.0f));
+        g.setColour (now.text); g.setFont (font (14.0f));
         g.drawText ("Direction", 212, 110, 86, 32, Justification::centredRight, false);
         g.drawText ("Octaves", 774, 110, 64, 32, Justification::centredRight, false);
     }
 
     const auto loud = loudArea();
     cells (loud);
-    label ("Loudness", loud.getY(), loud.getHeight(), text);
+    label ("Loudness", loud.getY(), loud.getHeight(), now.text);
     for (int i = 0; i < total; ++i)
     {
         const bool used = r.hits[0][(size_t) i] > 0 || r.hits[1][(size_t) i] > 0;
         const float h = (float) (loud.getHeight() * r.loud[(size_t) i]) * 0.01f;
-        g.setColour (! used ? line.withAlpha (0.5f) : i == step ? accent : dim);
-        g.fillRoundedRectangle ((float) gridX + (float) i * cell, (float) loud.getBottom() - h, cell - 2, h, 3);
+        g.setColour (! used ? now.dim.withAlpha (0.25f) : i == step ? now.accent : now.dim.withAlpha (0.8f));
+        g.fillRect ((float) gridX + (float) i * cell + 2, (float) loud.getBottom() - h, cell - 3, h - 1);
     }
 
     // The row under it
-    g.setColour (text); g.setFont (font (15.0f));
+    g.setColour (now.text); g.setFont (font (15.0f));
     g.drawText ("Swing", 212, 396, 46, 32, Justification::centredLeft, false);
     g.drawText ("Note length", 446, 396, 80, 32, Justification::centredLeft, false);
     g.drawText ("Nudge", 716, 396, 48, 32, Justification::centredLeft, false);
-    g.setColour (dim);
+    g.setColour (now.dim);
     g.drawText (r.steps == 16 ? String (r.swing) + "%" : "Off", 398, 396, 44, 32, Justification::centredLeft, false);
     g.drawText (String (r.gate) + "%", 666, 396, 46, 32, Justification::centredLeft, false);
 
     const bool empty = ! handle.ready();
     if (! proc.rhythmOn() || empty)
     {
-        if (! proc.rhythmOn()) { g.setColour (stage.withAlpha (0.55f)); g.fillRect (gridX, rulerY, gridW, loud.getBottom() - rulerY); }
+        if (! proc.rhythmOn()) { g.setColour (now.ground.withAlpha (0.55f)); g.fillRect (gridX, rulerY, gridW, loud.getBottom() - rulerY); }
         const Rectangle<int> note (gridX + gridW / 2 - 220, r.arp ? 226 : 188, 440, 36);
-        g.setColour (well); g.fillRoundedRectangle (note.toFloat(), 6);
-        g.setColour (moving); g.drawRoundedRectangle (note.toFloat().reduced (0.75f), 6, 1.5f);
-        g.setColour (text); g.setFont (font (15.0f));
-        g.drawText (empty ? "Add chords on the main screen or in Sketchpad first." : "Rhythm is off. Chords are held, and your rhythms are kept.", note, Justification::centred, false);
+        drawBox (g, note.toFloat(), now.well);
+        g.setColour (lineColour (moving)); g.drawRect (note.toFloat(), 1.5f);
+        g.setColour (now.text); g.setFont (font (15.0f));
+        g.drawText (empty ? "Add chords on the main screen or in ProgressionShaper first." : "Rhythm is off. Chords are held, and your rhythms are kept.", note, Justification::centred, false);
     }
 }
 } // namespace ui

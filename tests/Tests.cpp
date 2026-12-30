@@ -320,6 +320,40 @@ int main (int argc, char** argv)
         k.press (-1); send (juce::MidiMessage::controllerEvent (1, 1, 0)); CHECK (! lit (54));
     }
 
+    // Light and dark: the plugin follows the desktop, also while it is open, and its words can be read in both
+    {
+        static bool dark; dark = true;
+        ui::isDark = [] { return dark; };
+        ChordShaperProcessor p; p.prepareToPlay (44100, 512); p.loadProgression (0);
+        std::unique_ptr<juce::AudioProcessorEditor> e (p.createEditor()); auto* ce = static_cast<ChordShaperEditor*> (e.get());
+        const auto contrast = [] (juce::Colour a, juce::Colour b)
+        {
+            const auto light = [] (juce::Colour c) { const auto f = [] (float v) { return v <= 0.03928f ? v / 12.92f : std::pow ((v + 0.055f) / 1.055f, 2.4f); }; return 0.2126f * f (c.getFloatRed()) + 0.7152f * f (c.getFloatGreen()) + 0.0722f * f (c.getFloatBlue()); };
+            const float x = light (a), y = light (b); return (std::max (x, y) + 0.05f) / (std::min (x, y) + 0.05f);
+        };
+        for (bool want : { true, false, true })
+        {
+            dark = want; for (int i = 0; i < 15; ++i) ce->refreshNow();
+            const auto& c = want ? ui::darkColours : ui::lightColours;
+            CHECK (ui::now.ground == c.ground && ui::now.text == c.text);
+            for (int screen = 0; screen < 3; ++screen)
+            {
+                ce->showSketchpad (screen == 1); ce->showRhythmpad (screen == 2);
+                const auto img = e->createComponentSnapshot (e->getLocalBounds());
+                const auto at = [&] (int x, int y) { return img.getPixelAt (x * img.getWidth() / 980, y * img.getHeight() / 640); };
+                CHECK (at (10, 10) == c.ground && at (10, 60) == c.gap && at (10, 460) == c.ground);
+            }
+            ce->showRhythmpad (false);
+            CHECK (ce->getLookAndFeel().findColour (juce::PopupMenu::backgroundColourId) == c.well);
+            for (auto back : { c.ground, c.well, c.panel, c.hover }) CHECK (contrast (c.text, back) >= 4.5f);
+            for (auto back : { c.ground, c.well, c.panel }) CHECK (contrast (c.dim, back) >= 4.5f);
+            for (auto back : { c.bandTop, c.bandBottom }) CHECK (contrast (c.text, back) >= 4.5f);
+            CHECK (contrast (c.onAccent, c.accent) >= 4.5f);
+        }
+        for (auto back : { ui::stable, ui::moving, ui::tense }) CHECK (contrast (ui::ink, back) >= 4.5f);
+        ui::isDark = ui::desktopIsDark;
+    }
+
     // Help: every control has a description, and the button's state is saved with the set
     {
         ChordShaperProcessor p; p.loadProgression (0); CHECK (! p.showHelp);
@@ -706,8 +740,9 @@ int main (int argc, char** argv)
         }
     }
 
-    if (argc > 1)
+    if (argc > 1)                                                    // draws a screen to a file. Set LIGHT=1 for the light colours
     {
+        ui::isDark = [] { return juce::SystemStats::getEnvironmentVariable ("LIGHT", {}).isEmpty(); };
         ChordShaperProcessor p; const bool sketch = argc > 2 && juce::String (argv[2]) == "sketch"; p.setChoice ("type", argc > 3 ? 3 : 2); if (argc > 3 && ! sketch) { p.setChoice ("key", 6); p.setChoice ("scale", 2); p.setChoice ("smooth", 0); }
         if (argc == 3 && juce::String (argv[2]) == "16keys") p.setChoice ("slotkeys", 1);
         p.prepareToPlay (44100, 512); p.loadProgression (argc > 3 ? 10 : 0); p.setBeats (1, 8); p.setBeats (2, 2);

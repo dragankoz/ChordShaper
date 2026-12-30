@@ -255,7 +255,7 @@ void Sketchpad::rebuild()
         n.colour = info.to >= 0 ? tense : degreeColour (info.degree);
     };
 
-    // The trail: earlier chords shrink the further back they are. Past seven, the oldest fold into one "+N" circle.
+    // The trail: earlier chords shrink the further back they are. Past seven, the oldest fold into one "+N" box.
     const int folded = at > 7 ? at - 6 : 0, first = jmax (0, folded - 1);
     const float gap = at - first + 1 > 6 ? 10.0f : 14.0f;
     float x = 20;
@@ -269,11 +269,11 @@ void Sketchpad::rebuild()
         n.fold = folded > 0 && i == folded - 1;
         static const float sizes[] { 84, 44, 38, 35, 34 };
         const float d = sizes[jmin (4, at - i)];
-        if (n.fold) { n.name = "+" + String (folded); n.solid = false; n.colour = dim; }
+        if (n.fold) { n.name = "+" + String (folded); n.solid = false; }
         const int length = n.name.length();
         const float w = i < at && length > 4 ? d + 12 : d;
         n.size = i == at ? (length > 5 ? 19.0f : length > 4 ? 21.0f : 26.0f) : length < 6 ? 13.0f : 11.0f;
-        n.area = around (ringOn ? 150.0f : x + w / 2, w, d);
+        n.area = around (ringOn ? 150.0f : x + w / 2, w, i == at ? 46.0f : 27.0f);
         if (i == first) spineFrom = n.area.getCentreX();
         if (i == at) activeAt = n.area.getCentre();
         x += w + gap;
@@ -292,7 +292,7 @@ void Sketchpad::rebuild()
             look (n, theory::dressChord (chords[(size_t) i], settings), chords[(size_t) i]);
             n.chosen = chords[(size_t) i].id() == now.id();
             const float a = MathConstants<float>::twoPi * (float) i / (float) chords.size();
-            n.area = Rectangle<float> (38, 38).withCentre ({ ax + 72 * std::sin (a), middle - 72 * std::cos (a) });
+            n.area = Rectangle<float> (50, 26).withCentre ({ ax + 72 * std::sin (a), middle - 72 * std::cos (a) });
             n.size = n.name.length() > 4 ? 11.0f : 13.0f;
             nodes.push_back (n);
         }
@@ -310,9 +310,9 @@ void Sketchpad::rebuild()
             look (n, s.chord, s.info);
             n.why = String (s.why); n.chosen = s.chosen; n.dashed = s.band == 2 && ! s.chosen;
             const int length = n.name.length();
-            const float w = length > 7 ? 74.0f : length > 5 ? 60.0f : 46.0f, cx = s.column == 1 ? farX : nearX;
+            const float w = length > 7 ? 80.0f : length > 5 ? 74.0f : 66.0f, cx = s.column == 1 ? farX : nearX;
             const float y = middle - (float) s.info.side * (15.5f + (float) s.row * rowStep);
-            n.area = Rectangle<float> (w, 46).withCentre ({ cx, y });
+            n.area = Rectangle<float> (w, 27).withCentre ({ cx, y });
             n.size = length > 5 ? 12.0f : length > 4 ? 13.0f : 15.0f;
             n.link.startNewSubPath (edge, middle);
             n.link.cubicTo (edge + bend, middle, bendAt - bend, y, bendAt, y);
@@ -335,22 +335,23 @@ void Sketchpad::rebuild()
 //============================================================================== drawing
 void Sketchpad::paint (Graphics& g)
 {
-    g.fillAll (ground);
+    g.fillAll (now.gap);
     g.setOrigin (0, -top);
+    g.setColour (now.ground); g.fillRect (4, 446, getWidth() - 8, 100);
     const auto& genre = theory::genres()[(size_t) proc.genre];
     const bool any = proc.genre == 0;
 
     // Bands, brighter to darker
-    struct Band { int y, h; uint32 colour; String label; bool low; };
-    const Band bands[] { { 62, 40, 0xff34505c, "Brighter, experimental", false },
-                         { 102, 60, 0xff2b434e, any ? "Brighter, colourful" : "Brighter, less common", false },
-                         { 162, 182, 0xff233640, any ? String ("In key") : ringOn ? String ("Most common") : "Common in " + String (genre.say), false }   /* the circle needs the room */,
-                         { 344, 60, 0xff1b2b33, any ? "Darker, colourful" : "Darker, less common", true },
-                         { 404, 40, 0xff142128, "Darker, experimental", true } };
+    struct Band { int y, h; float light; String label; bool low; };
+    const Band bands[] { { 62, 40, 1.0f, "Brighter, experimental", false },
+                         { 102, 60, 0.72f, any ? "Brighter, colourful" : "Brighter, less common", false },
+                         { 162, 182, 0.45f, any ? String ("In key") : ringOn ? String ("Most common") : "Common in " + String (genre.say), false }   /* the circle needs the room */,
+                         { 344, 60, 0.2f, any ? "Darker, colourful" : "Darker, less common", true },
+                         { 404, 40, 0.0f, "Darker, experimental", true } };
     for (auto& b : bands)
     {
-        g.setColour (Colour (b.colour)); g.fillRect (0, b.y, getWidth(), b.h);
-        g.setColour (Colour (0xffd5dfe0)); g.setFont (font (14.0f));
+        g.setColour (now.bandBottom.interpolatedWith (now.bandTop, b.light)); g.fillRect (4, b.y, getWidth() - 8, b.h);
+        g.setColour (now.text.withAlpha (0.85f)); g.setFont (font (14.0f));
         g.drawText (b.label, 20, b.low ? b.y + b.h - 23 : b.y + 5, 220, 18, Justification::centredLeft, false);
     }
 
@@ -359,14 +360,14 @@ void Sketchpad::paint (Graphics& g)
     const float t = (float) (1.0 - std::pow (1.0 - done, 3.0));
     const int playing = proc.playingSlot.load();
 
-    g.setColour (dim);
+    g.setColour (now.dim);
     if (! ringOn) g.fillRect (Rectangle<float> (spineFrom, middle - 1, activeAt.x - spineFrom, 2));
-    else { g.setColour (line); g.drawEllipse (Rectangle<float> (144, 144).withCentre (activeAt), 2); }
+    else { g.setColour (now.dim.withAlpha (0.5f)); g.drawEllipse (Rectangle<float> (144, 144).withCentre (activeAt), 2); }
 
     for (auto& n : nodes)
         if (n.kind == Node::option)
         {
-            g.setColour ((n.chosen ? text : n.colour).withAlpha (t));
+            g.setColour ((n.chosen ? now.accent : lineColour (n.colour)).withAlpha (t));
             Path dashes;
             const float lengths[] { 3, 5 };
             if (n.dashed) PathStrokeType (n.linkWidth).createDashedStroke (dashes, n.link, lengths, 2);
@@ -384,29 +385,29 @@ void Sketchpad::paint (Graphics& g)
             const bool sounding = n.slot >= 0 && playing >= 0 && (n.fold ? playing <= n.slot : n.kind != Node::ring && playing == n.slot);
             const bool light = sounding || (n.chosen && (n.kind == Node::option || n.kind == Node::ring));
             const bool solid = light || n.solid;
-            const float corner = r.getHeight() / 2, edge = n.kind == Node::active ? 4.0f : n.kind == Node::ring ? 0.0f : 2.0f;
-            g.setColour (light ? accent : solid ? n.colour : panel); g.fillRoundedRectangle (r, corner);
-            if (i == hover) { g.setColour (Colours::white.withAlpha (0.18f)); g.fillRoundedRectangle (r, corner); }
-            if (edge > 0)
+            const float edge = 1.6f;
+            drawBox (g, r, light ? now.accent : solid ? n.colour : now.well);
+            if (i == hover) { g.setColour ((solid ? juce::Colours::white : now.text).withAlpha (solid ? 0.22f : 0.12f)); g.fillRect (r.reduced (1)); }
+            if (! solid)                                   // a chord from outside the key is only outlined
             {
-                g.setColour (light ? accent : n.colour);
-                Path ring, dashes; ring.addRoundedRectangle (r.reduced (edge / 2), corner - edge / 2);
+                g.setColour (n.fold ? now.dim : lineColour (n.colour));
+                Path ring, dashes; ring.addRectangle (r.reduced (edge / 2));
                 const float lengths[] { 4, 4 };
                 if (n.dashed) { PathStrokeType (edge).createDashedStroke (dashes, ring, lengths, 2); g.fillPath (dashes); }
                 else g.strokePath (ring, PathStrokeType (edge));
             }
-            g.setColour (solid ? ink : text); g.setFont (font (n.size, true));
+            g.setColour (light ? now.onAccent : solid ? ink : now.text); g.setFont (font (n.size, true));
             g.drawFittedText (n.name, r.reduced (4, 0).toNearestInt(), Justification::centred, 1, 0.6f);
             if (n.kind == Node::option)
             {
-                g.setColour ((n.chosen ? text : Colour (0xffd5dfe0)).withAlpha (t)); g.setFont (font (13.0f));
+                g.setColour ((n.chosen ? now.accent : now.text.withAlpha (0.85f)).withMultipliedAlpha (t)); g.setFont (font (13.0f));
                 g.drawText (n.why, Rectangle<float> (r.getRight() + 7, r.getCentreY() - 9, 975 - r.getRight() - 7, 18), Justification::centredLeft, true);
             }
         }
 
     if (full)
     {
-        g.setColour (text); g.setFont (font (17.0f));
+        g.setColour (now.text); g.setFont (font (17.0f));
         g.drawFittedText ("All 16 chords are in place. Click an earlier chord to try another route.", 600, 228, 340, 50, Justification::centredLeft, 2, 1.0f);
     }
 }

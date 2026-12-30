@@ -24,7 +24,7 @@ Monitor In mutes clips on that track. If you drag chords onto the synth's track 
 ## Drag chords into Live
 - "Drag chords" makes a clip of the whole progression. You can also drag a single pad or slot.
 - "Drag bass" makes a clip of only the root note of each chord, for a separate bass track. For one chord, point at a pad or slot and drag from the "Bass" corner that appears.
-- The bass follows the bass row in Rhythmpad. With Rhythm off, or a rhythm that has no bass hits, each root is one long note.
+- The bass follows the bass row in RhythmShaper. With Rhythm off, or a rhythm that has no bass hits, each root is one long note.
 - To keep the bass out of the chord clips, turn Bass note off. "Drag bass" still works.
 - Drop it on your synth's track, or on the ChordShaper track itself. Chords in a clip are played as written there and don't trigger other chords.
 
@@ -44,19 +44,22 @@ Turn on "16 slot keys" to play all 16 slots, starting at the leftmost key of a 4
 | C3 to B3 | Chords, as above |
 | C4 and up | Melody |
 
-## Sketchpad
-Click Sketchpad on the main screen to build a progression one chord at a time.
-- The circle on the left sets the first chord. The chords that could follow fan out to the right.
+## Light and dark
+ChordShaper follows the light or dark setting of Windows ("Choose your default app mode") or macOS, and changes with it while it is open. There is nothing to set in the plugin.
+
+## ProgressionShaper
+Click ProgressionShaper on the main screen to build a progression one chord at a time.
+- The ring on the left sets the first chord. The chords that could follow fan out to the right.
 - Higher is brighter, lower is darker. Further from the middle is more experimental.
 - Rest on a chord to hear it (while Live is stopped), click to add it. Click an earlier chord to see its options again. Later chords stay unless you press "Cut after this".
 - Genre puts a style's usual chords near the middle and marks its likeliest next ones.
-- Sketchpad and the main screen share the same 16 slots, so Voicing, Smooth, Strum and the rest apply to both. The top row plays first, then the bottom row.
+- ProgressionShaper and the main screen share the same 16 slots, so Voicing, Smooth, Strum and the rest apply to both. The top row plays first, then the bottom row.
 
-## Rhythmpad
-Click Rhythmpad on the main screen to play the chords as a rhythm or an arp.
+## RhythmShaper
+Click RhythmShaper on the main screen to play the chords as a rhythm or an arp.
 - **Examples** are on the left, and change with the genre. Chords plays whole chords. Arp plays one note at a time: up, down, up-down, down-up, outside in or random, over 1 to 3 octaves. Random makes up a new one.
 - **Draw your own:** click a step to add or remove a hit, drag to the right to tie steps together, and drag the loudness bars. Steps go from 1/2 to 1/16 of a bar, plus triplets, over 1 or 2 bars.
-- **All chords or only one:** a chord with its own rhythm has a yellow dot on its slot.
+- **All chords or only one:** a chord with its own rhythm has a dot on its slot.
 - **Rhythm on / off** (also on the main screen) switches between your rhythms and held chords, for playback and for the MIDI you drag out. Nothing is lost when it's off.
 - Slot keys play the rhythm while you hold them, in time with Live when it's running.
 - Practice drums are only heard with Play on this screen, never in your MIDI.
@@ -79,12 +82,12 @@ To cross-build for Windows from Linux, add `-DCMAKE_TOOLCHAIN_FILE=cmake/mingw.c
 ## Where to change things
 - `src/Theory.h`: scales, chord types, voicings, ready-made progressions
 - `src/Harmonise.h`: the melody styles and how chords are scored
-- `src/Sketch.h`: the chords Sketchpad offers, where they sit, and the genres
+- `src/Sketch.h`: the chords ProgressionShaper offers, where they sit, and the genres
 - `src/PluginProcessor.cpp`: MIDI handling, timing, saving
 - `src/PluginEditor.cpp`: the interface
-- `src/Sketchpad.cpp`: the Sketchpad screen
+- `src/Sketchpad.cpp`: the ProgressionShaper screen
 - `src/Rhythm.h`: the example rhythms and arps, and what they play
-- `src/Rhythmpad.cpp`: the Rhythmpad screen
+- `src/Rhythmpad.cpp`: the RhythmShaper screen
 - `src/Drums.h`: the practice drums
 - `src/Help.h`: the wording of the popup help
 - `src/Synth.h`: the built-in sounds
