@@ -204,7 +204,7 @@ int main (int argc, char** argv)
     expect (chordName (leadingChord (0,0,1,2)) + " " + chordName (leadingChord (0,0,4,2)) + " " + chordName (leadingChord (0,0,3,2)), "A7 D7 C7");
     expect (chordName (borrowedChord (0,0,3,0)) + " " + gridLabel (2,0,0,5) + " " + chordName (borrowedChord (0,0,5,0)), "Fm bVI Ab");
 
-    for (int k = 0; k < 12; ++k) for (int s = 0; s < (int) scales().size(); ++s) for (int r = 0; r < 3; ++r) for (int d = 0; d < 7; ++d) for (int t = 0; t < 8; ++t)
+    for (int k = 0; k < 12; ++k) for (int s = 0; s < (int) scales().size(); ++s) for (int r = 0; r < 3; ++r) for (int d = 0; d < 7; ++d) for (int t = 0; t < (int) (chordTypes().size() + exoticTypes().size()); ++t)
     {
         auto c = gridChord (r,k,s,d,t);
         CHECK (c.valid() && Chord::unpack (c.pack()) == c && ! chordName (c).empty());
@@ -691,6 +691,83 @@ int main (int argc, char** argv)
         for (auto* s : ce->getSketchpad().slots) CHECK (s->getWidth() > 0 && ! s->bassArea().intersects (s->lengthArea()));
     }
 
+    // Exotic chord types: the same shape on every pad, a set keeps it, and older sets keep their own chord type
+    {
+        for (int x = 0; x < (int) exoticTypes().size(); ++x) for (int k = 0; k < 12; ++k) for (int sc = 0; sc < (int) scales().size(); ++sc) for (int i = 0; i < 21; ++i)
+        {
+            const auto c = gridChord (i / 7, k, sc, i % 7, 8 + x);
+            CHECK (c.root == gridChord (i / 7, k, sc, i % 7, 0).root); expect (chordName (c), noteName (c.spelling) + exoticTypes()[(size_t) x].name);
+        }
+        ChordShaperProcessor p; CHECK (p.params.getParameter ("type")->getAllValueStrings().size() == 8);   // Live's automation counts on it
+        p.setChoice ("type", 3); juce::MemoryBlock before, with; p.getStateInformation (before);
+        auto xml = juce::AudioProcessor::getXmlFromBinary (before.getData(), (int) before.getSize()); xml->removeChildElement (xml->getChildByAttribute ("id", "exotic"), true);
+        juce::MemoryBlock old; juce::AudioProcessor::copyXmlToBinary (*xml, old);
+        p.setChoice ("exotic", 7); CHECK (p.chordType() == 14 && p.sketchSettings().type == 3); p.getStateInformation (with);
+        p.loadProgression (0); expect (chordName (p.getSlot (0)) + " " + chordName (p.getSlot (1)), "C7#9 G7#9");
+        p.setStateInformation (old.getData(), (int) old.getSize()); CHECK (p.choice ("type") == 3 && p.choice ("exotic") == 0);
+        p.setStateInformation (with.getData(), (int) with.getSize()); CHECK (p.chordType() == 14 && p.choice ("type") == 3);
+
+        std::unique_ptr<juce::AudioProcessorEditor> e (p.createEditor()); auto* ce = static_cast<ChordShaperEditor*> (e.get()); ce->refreshNow();
+        ui::Segments* type = nullptr; ui::Pad* pad = nullptr; juce::TextButton* button = nullptr;
+        for (auto* c : ce->getContent().getChildren())
+        {
+            if (auto* s = dynamic_cast<ui::Segments*> (c)) if (s->options.size() == 8) type = s;
+            if (auto* d = dynamic_cast<ui::Pad*> (c)) if (pad == nullptr) pad = d;
+            if (auto* b = dynamic_cast<juce::TextButton*> (c)) if (b->getButtonText() == "7#9") button = b;
+        }
+        CHECK (type != nullptr && pad != nullptr && button != nullptr);
+        if (type != nullptr && pad != nullptr && button != nullptr)
+        {
+            CHECK (pad->name == "C7#9" && type->overruled && button->getToggleState() && ! button->getBounds().intersects (type->getBounds()));
+            const auto source = juce::Desktop::getInstance().getMainMouseSource(); const auto now = juce::Time::getCurrentTime(); const juce::Point<float> at (4, 10);      // Triad
+            type->mouseDown (juce::MouseEvent (source, at, {}, juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation, juce::MouseInputSource::defaultRotation,
+                                               juce::MouseInputSource::defaultTiltX, juce::MouseInputSource::defaultTiltY, type, type, now, at, now, 1, false));
+            ce->refreshNow(); CHECK (p.chordType() == 0 && pad->name == "C" && ! type->overruled && button->getButtonText() == "Exotic");
+        }
+    }
+
+    // The genre on the main screen: which pads it marks, and that picking one changes nothing else
+    {
+        const auto marked = [] (int key, int scale, const char* genre, int level)
+        {
+            juce::StringArray out; const auto use = genreUse ({ key, scale, 0, genreNamed (genre) });
+            for (int i = 0; i < 21; ++i) if (use[(size_t) i] == level) out.add (juce::String (i / 7) + ":" + juce::String (chordName (gridChord (i / 7, key, scale, i % 7, 0))));
+            return out.joinIntoString (" ").toStdString();
+        };
+        expect (marked (0, 1, "Any genre", 2) + marked (0, 1, "Any genre", 1), "");
+        expect (marked (0, 1, "Progressive house", 2), "0:Cm 0:Fm 0:Ab 0:Bb"); expect (marked (0, 1, "Progressive house", 1), "0:Eb 0:Gm 2:F");
+        expect (marked (0, 1, "Blues", 2), "0:Cm 0:Fm 1:G");                     // G pulls to Cm, so it is marked under it and not in Borrowed
+        expect (marked (0, 5, "Psytrance", 2), "0:Cm 0:Db");                     // in Phrygian its flat second is in key
+        expect (marked (9, 1, "House", 2), "0:Am 0:Dm 0:F");
+        for (int k = 0; k < 12; ++k) for (int sc = 0; sc < (int) scales().size(); ++sc) for (int g = 1; g < (int) genres().size(); ++g)
+        {
+            const auto use = genreUse ({ k, sc, 0, g }); std::set<std::pair<int, uint32_t>> seen; bool any = false;
+            for (int i = 0; i < 21; ++i) if (use[(size_t) i] > 0) { any = true; const auto c = gridChord (i / 7, k, sc, i % 7, 0); CHECK (seen.insert ({ c.root, c.mask }).second); }
+            CHECK (any); CHECK (use == genreUse ({ k, sc, 3, g }) && use == genreUse ({ (k + 5) % 12, sc, 0, g }));
+        }
+
+        ChordShaperProcessor p; std::unique_ptr<juce::AudioProcessorEditor> e (p.createEditor()); auto* ce = static_cast<ChordShaperEditor*> (e.get());
+        juce::ComboBox* box = nullptr; juce::Array<ui::Pad*> pads;
+        for (auto* c : ce->getContent().getChildren())
+        {
+            if (auto* b = dynamic_cast<juce::ComboBox*> (c)) if (b->getItemText (0) == "Any genre") box = b;
+            if (auto* d = dynamic_cast<ui::Pad*> (c)) pads.add (d);
+        }
+        CHECK (box != nullptr && box->isVisible() && pads.size() == 21);
+        for (auto* c : ce->getContent().getChildren()) if (box != nullptr && c != box && c->isVisible() && c->getY() < 58) CHECK (! c->getBounds().intersects (box->getBounds()));
+        p.loadProgression (0); const auto first = p.getSlot (0); const int scale = p.choice ("scale");
+        if (box != nullptr) box->setSelectedId (genreNamed ("Blues") + 1, juce::sendNotificationSync);
+        ce->refreshNow(); const auto use = genreUse (p.sketchSettings());
+        CHECK (p.genre == genreNamed ("Blues") && p.getSlot (0) == first && p.choice ("scale") == scale);
+        for (int i = 0; i < pads.size(); ++i) CHECK (pads[i]->use == use[(size_t) i]);
+        CHECK (pads[0]->use == 2 && pads[0]->helpAt ({ 40, 30 }).contains ("blues often uses"));
+        p.setChoice ("exotic", 7); ce->refreshNow(); for (auto* d : pads) CHECK (d->use == 0);
+        p.setChoice ("exotic", 0); ce->refreshNow(); CHECK (pads[0]->use == 2);
+        ce->showSketchpad (true); CHECK (box != nullptr && box->isVisible()); ce->showSketchpad (false);
+        p.genre = 0; ce->refreshNow(); for (auto* d : pads) CHECK (d->use == 0);
+        CHECK (box != nullptr && box->getSelectedId() == 1);
+    }
+
     // Sketchpad on screen: picking, going back, cutting, gaps, a full progression, genres
     {
         ChordShaperProcessor p; p.prepareToPlay (44100, 512);
@@ -898,6 +975,11 @@ int main (int argc, char** argv)
             for (int i = 0; i < 32; ++i) m.notes.push_back ({ (double) i, i % 3 == 0 ? 0.5 : 0.95, tune[i % 16] });
             p.setMelody (m); ce->showMelody (true); ce->getMelodyPanel().melodyArrived(); ce->getMelodyPanel().choose (2);
             for (int i = 0; i < 100; ++i) p.processBlock (buf, m0);
+        }
+        if (argc == 4 && juce::String (argv[2]) == "pads")           // out.png pads <genre name>. Set EXOTIC=7 for 7#9
+        {
+            p.setChoice ("key", 0); p.setChoice ("scale", 1); p.setChoice ("type", 0); p.setChoice ("smooth", 1); p.loadProgression (6); p.genre = genreNamed (argv[3]);
+            p.setChoice ("exotic", juce::SystemStats::getEnvironmentVariable ("EXOTIC", "0").getIntValue());
         }
         if (argc > 2 && juce::String (argv[2]) == "sketch")          // out.png sketch <number of chords, 0 to 16> <which one is open> [genre name]
         {

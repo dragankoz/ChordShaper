@@ -156,7 +156,7 @@ String Segments::helpAt (Point<int> p) const
 {
     return helpTexts[helpTexts.size() == 1 ? 0 : optionAt (p.x)] + (isEnabled() ? "" : help::inversionOff);
 }
-void Segments::paint (Graphics& g) { drawOptions (g, getLocalBounds(), options, selected, isEnabled()); }
+void Segments::paint (Graphics& g) { drawOptions (g, getLocalBounds(), options, overruled ? -1 : selected, isEnabled()); }
 void drawOptions (Graphics& g, Rectangle<int> area, const StringArray& options, int selected, bool enabled)
 {
     const auto r = slim (area);
@@ -174,8 +174,9 @@ void drawOptions (Graphics& g, Rectangle<int> area, const StringArray& options, 
 }
 void Segments::mouseDown (const MouseEvent& e)
 {
-    if (isEnabled())
-        attachment->setValueAsCompleteGesture ((float) optionAt (e.x));
+    if (! isEnabled()) return;
+    attachment->setValueAsCompleteGesture ((float) optionAt (e.x));
+    if (onPick != nullptr) onPick();
 }
 
 //==============================================================================
@@ -197,13 +198,15 @@ Pad::Pad (ChordShaperProcessor& p, int r, int d) : proc (p), row (r), degree (d)
     setMouseCursor (MouseCursor::PointingHandCursor);
     refresh();
 }
-String Pad::helpAt (Point<int> p) const { return addArea().contains (p) ? String (help::padAdd) : bassArea().contains (p) ? String (help::bassGrip) : String (help::padRows[row]) + help::padUse; }
+String Pad::helpAt (Point<int> p) const { return addArea().contains (p) ? String (help::padAdd) : bassArea().contains (p) ? String (help::bassGrip)
+    : String (help::padRows[row]) + help::padUse + String (help::padUsed[use]).replace ("{genre}", theory::genres()[(size_t) proc.genre.load()].say); }
 void Pad::refresh()
 {
     const int k = proc.choice ("key"), s = proc.choice ("scale");
-    chord = theory::gridChord (row, k, s, degree, proc.choice ("type"));
+    chord = theory::gridChord (row, k, s, degree, proc.chordType());
     name = String::fromUTF8 (theory::chordName (chord).c_str());
     label = String::fromUTF8 (theory::gridLabel (row, k, s, degree).c_str());
+    use = theory::isExotic (proc.chordType()) ? 0 : theory::genreUse (proc.sketchSettings())[(size_t) (row * 7 + degree)];   // the genre's Cm is no C7#9
     repaint();
 }
 void Pad::paint (Graphics& g)
@@ -220,7 +223,16 @@ void Pad::paint (Graphics& g)
     auto t = r.reduced (12, 6);
     g.setColour (solid ? words.withAlpha (0.8f) : now.dim);
     g.setFont (font (14.0f));
-    g.drawText (label, t.removeFromTop (18), Justification::topLeft, false);
+    const auto line = t.removeFromTop (18);
+    g.drawText (label, line, Justification::topLeft, false);
+    if (use > 0)                                                     // the genre's own chords
+    {
+        const float x = line.getX() + g.getCurrentFont().getStringWidthFloat (label) + 7;
+        g.setColour (solid ? words : now.text);
+        if (use == 1) g.fillEllipse (x, line.getY() + 5, 6, 6);
+        else { g.setFont (font (13.0f, true)); g.drawText ("Often", line.withLeft (x), Justification::topLeft, false); }
+        if (use == 2 && ! on) { g.setColour (now.accent); g.drawRect (r, 3.0f); }
+    }
     g.setColour (words);
     drawChordName (g, name, isMouseOver() ? t.withRight ((float) bassArea().getX() - 2) : t, row == theory::scaleRow ? 23.0f : 18.0f);
     if (isMouseOver()) drawBassGrip (g, bassArea(), on ? now.onAccent : solid ? ink : now.hover, on ? now.accent : solid ? pale : now.text);
@@ -735,6 +747,9 @@ ChordShaperEditor::ChordShaperEditor (ChordShaperProcessor& p)
     play.setTooltip (help::play);
     presets.setTooltip (help::presets); clear.setTooltip (help::clear);
     presets.onClick = [this] { showProgressions(); };
+    exotic.setTooltip (help::exotic); exotic.onClick = [this] { showExotic(); };
+    content.addAndMakeVisible (exotic);
+    type.onPick = [this] { if (proc.choice ("exotic") != 0) proc.setChoice ("exotic", 0); };
     clear.onClick = [this] { for (int i = 0; i < proc.numSlots; ++i) { proc.setSlot (i, {}); proc.setBeats (i, 4); } content.repaint(); };
 
     const auto slider = [this] (Slider& s, const char* id, const char* tip)
@@ -775,8 +790,16 @@ ChordShaperEditor::ChordShaperEditor (ChordShaperProcessor& p)
         genre.addItem (g.name, (int) i + 1);
     }
     genre.setSelectedId (proc.genre + 1, dontSendNotification);
-    genre.onChange = [this] { if (rhythmpad.isVisible()) { proc.genre = genre.getSelectedId() - 1; rhythmpad.repaint(); } else sketchpad.setGenre (genre.getSelectedId() - 1); };
-    content.addChildComponent (genre);
+    genre.onChange = [this]
+    {
+        const int g = genre.getSelectedId() - 1;
+        if (sketchpad.isVisible()) { sketchpad.setGenre (g); return; }      // may also start again in the genre's usual scale
+        if (g == proc.genre) return;
+        proc.genre = g;
+        proc.updateHostDisplay (AudioProcessorListener::ChangeDetails().withNonParameterStateChanged (true));
+        rhythmpad.repaint();
+    };
+    content.addAndMakeVisible (genre);
     content.addChildComponent (sketchpad);
     content.addChildComponent (rhythmpad);
 
@@ -825,8 +848,7 @@ void ChordShaperEditor::layout()
     if (rhythmpad.isVisible()) { genre.setBounds (20, 18, 166, 32); rhythm.setBounds (194, 18, 92, 32); drums.setBounds (294, 18, 116, 32); }
     else
     {
-        key.setBounds (20, 18, 84, 32); scale.setBounds (112, 18, 154, 32); detect.setBounds (274, 18, 156, 32);
-        if (sketchpad.isVisible()) genre.setBounds (274, 18, 166, 32);
+        key.setBounds (20, 18, 84, 32); scale.setBounds (112, 18, 154, 32); genre.setBounds (274, 18, 150, 32); detect.setBounds (432, 18, 144, 32);
         rhythm.setBounds (206, 410, 94, 32);
     }
     sound.setBounds (636, 18, 140, 32);
@@ -841,7 +863,7 @@ void ChordShaperEditor::layout()
         for (int d = 0; d < 7; ++d) pads[r * 7 + d]->setBounds (108 + d * 122, y, 120 - (d == 6 ? 0 : 6), heights[r]);
         y += heights[r] + 8;
     }
-    type.setBounds (108, 284, 452, 32);  voicing.setBounds (642, 284, 318, 32);
+    type.setBounds (108, 284, 366, 32); exotic.setBounds (480, 284, 80, 32);  voicing.setBounds (642, 284, 318, 32);
     inversion.setBounds (108, 324, 200, 32); octave.setBounds (376, 324, 184, 32);
     smooth.setBounds (642, 324, 102, 32); bass.setBounds (750, 324, 102, 32); keys.setBounds (858, 324, 102, 32);
     strum.setBounds (108, 364, 200, 32); human.setBounds (400, 364, 160, 32); melody.setBounds (642, 364, 210, 32); slotKeys.setBounds (858, 364, 102, 32);
@@ -942,8 +964,7 @@ void ChordShaperEditor::updateScreen()
         }
     }
     tabs.show (pads ? 2 : other ? 1 : 0);
-    genre.setVisible (other);
-    genre.setTooltip (pads ? help::rhythmGenre : help::genre);
+    genre.setTooltip (pads ? help::rhythmGenre : other ? help::genre : help::mainGenre);
     detect.setVisible (! other);
     key.setVisible (! pads); scale.setVisible (! pads); drums.setVisible (pads);
     rhythm.setVisible (! proc.showSketchpad);
@@ -990,6 +1011,19 @@ void ChordShaperEditor::showProgressions()
     for (size_t i = 0; i < theory::progressions().size(); ++i) m.addItem ((int) i + 1, theory::progressions()[i].name);
     m.showMenuAsync (PopupMenu::Options().withTargetComponent (presets), [safe = SafePointer<ChordShaperEditor> (this)] (int r)
     { if (safe != nullptr && r > 0) { safe->proc.loadProgression (r - 1); safe->content.repaint(); } });
+}
+
+void ChordShaperEditor::showExotic()
+{
+    PopupMenu m;
+    m.setLookAndFeel (&look);
+    m.addSectionHeader ("The same shape on every chord above");
+    const int now = proc.choice ("exotic");
+    m.addItem (1, "Off", true, now == 0);
+    for (size_t i = 0; i < theory::exoticTypes().size(); ++i)
+        m.addItem ((int) i + 2, String (theory::exoticTypes()[i].name) + "   " + theory::exoticTypes()[i].say, true, now == (int) i + 1);
+    m.showMenuAsync (PopupMenu::Options().withTargetComponent (exotic), [safe = SafePointer<ChordShaperEditor> (this)] (int r)
+    { if (safe != nullptr && r > 0) safe->proc.setChoice ("exotic", r - 1); });
 }
 
 void ChordShaperEditor::toggleListening()
@@ -1056,7 +1090,7 @@ void ChordShaperEditor::timerCallback()
     if (highlighted >= 0 && ! proc.getSlot (highlighted).valid()) highlight (-1);
     if (deleteHeld && ! KeyPress::isKeyCurrentlyDown (KeyPress::deleteKey) && ! KeyPress::isKeyCurrentlyDown (KeyPress::backspaceKey)) deleteHeld = false;
     if (++ticks % 15 == 0) updateTheme();                            // twice a second
-    const int hash = proc.choice ("key") + 12 * (proc.choice ("scale") + 32 * proc.choice ("type"));
+    const int hash = proc.choice ("key") + 12 * (proc.choice ("scale") + 32 * (proc.chordType() + 32 * proc.genre));
     if (hash != lastKeyHash) { lastKeyHash = hash; for (auto* p : pads) p->refresh(); content.repaint(); }
 
     if (helpWindow.on != proc.showHelp) setHelp (proc.showHelp);     // a saved set was loaded while the window was open
@@ -1065,6 +1099,10 @@ void ChordShaperEditor::timerCallback()
     if (genre.getSelectedId() != proc.genre + 1) genre.setSelectedId (proc.genre + 1, dontSendNotification);
     if (sketchpad.isVisible()) sketchpad.tick();
     if (rhythmpad.isVisible()) rhythmpad.tick();
+    const int exoticType = proc.choice ("exotic");
+    exotic.setButtonText (exoticType == 0 ? "Exotic" : theory::exoticTypes()[(size_t) exoticType - 1].name);
+    exotic.setToggleState (exoticType != 0, dontSendNotification);
+    if (type.overruled != (exoticType != 0)) { type.overruled = exoticType != 0; type.repaint(); }
     rhythm.setButtonText (proc.rhythmOn() ? "Rhythm on" : "Rhythm off");
     drums.setToggleState (proc.practiceDrums, dontSendNotification);
     if (melodyPanel.isVisible()) melodyPanel.tick();

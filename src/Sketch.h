@@ -236,6 +236,38 @@ inline SketchChord identifyChord (const Chord& c, const std::vector<SketchChord>
     return r;
 }
 
+// How much a genre uses each pad on the main screen, row by row: 2 = in many of its loops, 1 = in some, 0 = in none.
+// It goes by the plain triad, so the Chord setting makes no difference. A chord that is on two pads is marked on one:
+// its own place in the key, then "Leads to" if the pull is the reason to use it, then "Borrowed".
+inline std::array<int, 21> genreUse (const SketchSettings& s)
+{
+    std::array<int, 21> use {};
+    const auto loops = genreLoops (s.genre, scaleFamily (s.scale));
+    std::array<int, 21> ids {};
+    for (int i = 0; i < 21; ++i)
+    {
+        const auto c = gridChord (i / 7, s.key, s.scale, i % 7, 0);
+        const int q = qualityOf (c.mask);
+        ids[(size_t) i] = q < 0 ? -1 : mod12 (c.root - s.key) * 8 + q;      // no third: no genre asks for it
+    }
+    std::set<int> used;
+    for (auto& l : loops) used.insert (l.begin(), l.end());
+    for (int id : used)
+    {
+        const int count = (int) std::count_if (loops.begin(), loops.end(), [id] (auto& l) { return std::find (l.begin(), l.end(), id) != l.end(); });
+        bool pulls = false;
+        for (auto& c : sketchTable()[(size_t) scaleFamily (s.scale)]) if (c.id() == id) pulls = c.to >= 0;
+        for (int row : { (int) scaleRow, (int) (pulls ? leadRow : borrowedRow), (int) (pulls ? borrowedRow : leadRow) })
+        {
+            const auto from = ids.begin() + row * 7, at = std::find (from, from + 7, id);
+            if (at == from + 7) continue;
+            use[(size_t) (at - ids.begin())] = count >= 2 && count * 5 >= (int) loops.size() * 2 ? 2 : 1;      // two loops in five
+            break;
+        }
+    }
+    return use;
+}
+
 // The first chord offered on an empty Sketchpad.
 inline Chord sketchStart (const SketchSettings& s)
 {

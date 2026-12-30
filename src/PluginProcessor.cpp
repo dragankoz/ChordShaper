@@ -9,7 +9,8 @@ static StringArray keyNames() { return { "C", "C#/Db", "D", "D#/Eb", "E", "F", "
 static AudioProcessorValueTreeState::ParameterLayout createLayout()
 {
     AudioProcessorValueTreeState::ParameterLayout l;
-    StringArray scaleNames, typeNames;
+    StringArray scaleNames, typeNames, exoticNames { "Off" };
+    for (auto& t : theory::exoticTypes()) exoticNames.add (t.name);
     for (auto& s : theory::scales())     scaleNames.add (s.name);
     for (auto& t : theory::chordTypes()) typeNames.add (t.name);
 
@@ -37,6 +38,7 @@ static AudioProcessorValueTreeState::ParameterLayout createLayout()
     amount ("strum", "Strum", 80.0f, 0.0f);
     amount ("human", "Humanise", 100.0f, 15.0f);
     amount ("volume", "Volume", 100.0f, 70.0f);
+    choice ("exotic", "Exotic chord type", exoticNames, 0);
     return l;
 }
 
@@ -227,7 +229,7 @@ void ChordShaperProcessor::loadProgression (int index)
     {
         beats[(size_t) i] = 4;
         slots[(size_t) i] = i < (int) p.degrees.size()
-            ? theory::diatonicChord (choice ("key"), choice ("scale"), p.degrees[(size_t) i], choice ("type")).pack() : 0;
+            ? theory::diatonicChord (choice ("key"), choice ("scale"), p.degrees[(size_t) i], chordType()).pack() : 0;
     }
     slotsChanged();
 }
@@ -612,7 +614,7 @@ void ChordShaperProcessor::handleNoteOn (int note, float velocity, int t, bool p
     }
     if (partOfChord || choice ("keys") == 0) { startGroup (note, { note }, velocity, t, false); return; }
 
-    const int key = choice ("key"), scale = choice ("scale"), type = choice ("type");
+    const int key = choice ("key"), scale = choice ("scale"), type = chordType();
 
     const auto& zone = keyLayout();
 
@@ -1070,6 +1072,7 @@ void ChordShaperProcessor::setStateInformation (const void* data, int size)
     }
     setMelody (std::move (m));
     params.replaceState (state);
+    if (! state.getChildWithProperty ("id", "exotic").isValid()) setChoice ("exotic", 0);      // a set from before there were any
 }
 
 AudioProcessorEditor* ChordShaperProcessor::createEditor() { return new ChordShaperEditor (*this); }

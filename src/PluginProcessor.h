@@ -50,6 +50,9 @@ public:
 
     int choice (const char* id) const { return juce::roundToInt (params.getRawParameterValue (id)->load()); }
     void setChoice (const char* id, int value);
+    // The chord type for the pads: an exotic one if that is on, otherwise the Chord setting. Exotic has its own parameter,
+    // because adding options to "type" would shift automation that Live has recorded for it.
+    int chordType() const { const int x = choice ("exotic"); return x > 0 ? (int) theory::chordTypes().size() + x - 1 : choice ("type"); }
     const zones::Layout& keyLayout() const { return choice ("slotkeys") != 0 ? zones::fromC1 : zones::fromC0; }
 
     void audition (const theory::Chord&);
@@ -123,7 +126,8 @@ public:
     int editorWidth = 980;
     bool showHelp = false, showSketchpad = false;
     std::atomic<bool> showRhythmpad { false };
-    std::atomic<int> genre { 0 };                  // for Sketchpad and Rhythmpad, an index into theory::genres()
+    std::atomic<int> genre { 0 };                  // for all three screens, an index into theory::genres()
+    // Sketchpad picks chords by what they do, so it keeps to the Chord setting when Exotic is on.
     theory::SketchSettings sketchSettings() const { return { choice ("key"), choice ("scale"), choice ("type"), genre }; }
 
 private:

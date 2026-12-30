@@ -11,6 +11,7 @@ inline const char* const button    = "Help\nTurns these descriptions on or off. 
 inline const char* const key       = "Key\nThe home note. All the chords and the melody notes follow it.";
 inline const char* const scale     = "Scale\nThe set of notes your chords are built from. Major sounds bright, Minor sounds darker, and the others each have their own mood.";
 inline const char* const detect    = "Detect key\nClick it, play some notes or a clip through this track, then click it again to see the likeliest keys.";
+inline const char* const mainGenre = "Genre\nMarks the chords that style uses. An outline and \"Often\" mean it uses them a lot, and a dot means sometimes. The marks are hidden while an Exotic type is on. Nothing else changes. ProgressionShaper and RhythmShaper use the same genre.";
 inline const char* const sound     = "Sound\nThe built-in sound. Choose \"Off (MIDI only)\" when you're playing another synth from this track.";
 inline const char* const volume    = "Volume\nHow loud the built-in sound is. It doesn't change the MIDI sent to other synths.";
 
@@ -20,10 +21,12 @@ inline const char* const padRows[] {
     "Leads to\nEach chord here pulls towards the \"In key\" chord directly above it. Play it just before that chord.",
     "Borrowed\nChords taken from the minor version of your key, or the major version if you're in a minor scale. Good for a surprise." };
 inline const char* const padUse    = " Click to hear one, or drag it into a slot below or onto a MIDI track.";
+inline const char* const padUsed[] { "", " The dot means {genre} sometimes uses this chord.", " The outline means {genre} often uses this chord." };
 inline const char* const padAdd    = "Add to progression\nPuts this chord in the next empty slot.";
 
 // Chord shape
 inline const char* const type      = "Chord\nWhich notes each chord has, from a plain triad to a rich 11.";
+inline const char* const exotic    = "Exotic\nTen stranger chord shapes, such as 7#9, dim7 and augmented. The one you pick goes on all the chords above, whatever the scale, so drag the ones you like into slots. Pick Triad, 6, 7 and so on to go back.";
 inline const char* const voicing   = "Voicing\nHow the notes of each chord are spaced out.";
 inline const char* const inversion = "Inversion\nWhich note of the chord is at the bottom.";
 inline const char* const types[] {

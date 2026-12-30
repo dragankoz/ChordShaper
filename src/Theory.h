@@ -54,6 +54,31 @@ inline const std::vector<ChordType>& chordTypes()
 }
 
 //==============================================================================
+// EXOTIC CHORD TYPES. Fixed shapes, the same on every root whatever the scale, as semitones above the root.
+// They carry on counting where chordTypes() stops. Sets store them by position, so add new ones at the end.
+struct ExoticType { const char *name, *say; uint32_t mask; };
+constexpr uint32_t shape (std::initializer_list<int> iv) { uint32_t m = 0; for (int i : iv) m |= 1u << i; return m; }
+
+inline const std::vector<ExoticType>& exoticTypes()
+{
+    static const std::vector<ExoticType> t {
+        { "aug",     "Augmented. Dreamlike, floating",       shape ({ 0, 4, 8 }) },
+        { "dim7",    "Diminished 7. Suspense, horror",       shape ({ 0, 3, 6, 9 }) },
+        { "m7b5",    "Half-diminished. Dark, uneasy",        shape ({ 0, 3, 6, 10 }) },
+        { "m(maj7)", "Minor with a major 7. Spy film",       shape ({ 0, 3, 7, 11 }) },
+        { "maj7#11", "Lydian. Bright, weightless",           shape ({ 0, 4, 7, 11, 18 }) },
+        { "maj7#5",  "Major 7, raised fifth. Eerie, glassy", shape ({ 0, 4, 8, 11 }) },
+        { "7#9",     "The Hendrix chord. Gritty, funky",     shape ({ 0, 4, 7, 10, 15 }) },
+        { "7b9",     "Dark, tense, pulls hard",              shape ({ 0, 4, 7, 10, 13 }) },
+        { "7#5",     "Stretched, restless",                  shape ({ 0, 4, 8, 10 }) },
+        { "9#11",    "Shimmering, jazzy",                    shape ({ 0, 4, 7, 10, 14, 18 }) },
+    };
+    return t;
+}
+inline bool isExotic (int type) { return type >= (int) chordTypes().size(); }
+inline uint32_t exoticMask (int type) { return exoticTypes()[(size_t) type - chordTypes().size()].mask; }
+
+//==============================================================================
 // Note spelling: letter 0..6 = C..B, accidental -1..1
 struct Spelling { int letter = 0, acc = 0; };
 
@@ -194,7 +219,8 @@ inline Chord diatonicChord (int key, int scaleIndex, int degree, int type)
     const auto at = [&sc] (int d) { return sc[(size_t) (d % 7)] + 12 * (d / 7); };
     Chord c;
     c.root = mod12 (key + at (degree));
-    for (int st : chordTypes()[(size_t) type].steps)
+    if (isExotic (type)) c.mask = exoticMask (type);
+    else for (int st : chordTypes()[(size_t) type].steps)
         c.mask |= 1u << std::min (23, at (degree + st) - at (degree));
     c.spelling = spell (keySpelling (key, scaleIndex).letter + degree, c.root);
     return c;
@@ -203,6 +229,12 @@ inline Chord diatonicChord (int key, int scaleIndex, int degree, int type)
 // The dominant chord that pulls towards a scale degree ("V of ii" and so on).
 inline Chord leadingChord (int key, int scaleIndex, int degree, int type)
 {
+    if (isExotic (type))
+    {
+        auto c = leadingChord (key, scaleIndex, degree, 0);
+        c.mask = exoticMask (type);
+        return c;
+    }
     const auto target = diatonicChord (key, scaleIndex, degree, 0);
     const bool minorTarget = (target.mask & (1u << 3)) != 0;
     const auto name = std::string (chordTypes()[(size_t) type].name);

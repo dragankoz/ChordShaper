@@ -68,6 +68,8 @@ struct Segments : juce::Component, HelpArea
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
     juce::StringArray options, helpTexts; int selected = 0;   // one help text for each option, or one for them all
+    bool overruled = false;                                    // something else is in charge, so none is shown as selected
+    std::function<void()> onPick;
     std::unique_ptr<juce::ParameterAttachment> attachment;
 };
 
@@ -98,7 +100,8 @@ struct Pad : juce::Component, HelpArea
     juce::Rectangle<int> addArea() const { return getLocalBounds().removeFromRight (30).removeFromTop (30); }
     juce::Rectangle<int> bassArea() const { return getLocalBounds().removeFromRight (42).removeFromBottom (28).reduced (4); }   // drag from here for the bass note alone
     ChordShaperProcessor& proc; const int row, degree;
-    theory::Chord chord; juce::String name, label; bool lit = false, pressed = false, bassOnly = false;
+    theory::Chord chord; juce::String name, label; int use = 0;     // how much the genre uses it, see theory::genreUse
+    bool lit = false, pressed = false, bassOnly = false;
 };
 
 struct Slot : juce::Component, juce::DragAndDropTarget, HelpArea
@@ -384,6 +387,7 @@ private:
     void timerCallback() override;
     void layout();
     void showProgressions();
+    void showExotic();
     void updateKeyHelp();
     void updateScreen();
     void toggleListening();
@@ -399,7 +403,7 @@ private:
     juce::ComboBox key, scale, sound, melody, genre;
     juce::TextButton detect { "Detect key" }, play { "Play" }, sync { "Follow Live" }, presets { "Progressions" }, clear { "Clear" },
                      smooth { "Smooth" }, bass { "Bass note" }, keys { "Trigger keys" }, slotKeys { "Slots from C1" }, fromMelody { "Chords from melody" }, helpButton { "Help" },
-                     rhythm { "Rhythm on" }, drums { "Practice drums" };
+                     rhythm { "Rhythm on" }, exotic { "Exotic" }, drums { "Practice drums" };
     juce::Slider volume, strum, human;
     ui::Segments type, voicing, inversion, octave;
     juce::OwnedArray<ui::Pad> pads;

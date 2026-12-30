@@ -40,6 +40,8 @@ ChordShaper is Dragan Kocovski's chord-writing plugin, similar in basic function
 - **Scales:** 14 seven-note scales, any key
 - **Chord rows:** "In key", "Leads to" (the chord that pulls towards each degree) and "Borrowed" (from the parallel major or minor)
 - **Chord types:** Triad, 6, 7, 9, 11, add9, sus2, sus4
+- **Exotic chord types:** aug, dim7, m7b5, m(maj7), maj7#11, maj7#5, 7#9, 7b9, 7#5, 9#11. Fixed shapes on every pad. They have their own parameter so automation of the Chord type stays right.
+- **Genre on the ChordShaper screen:** marks the chords the genre uses, "Often" for those in at least two of every five of its loops in `src/Sketch.h`, a dot for the rest. Chords that aren't on a pad, such as Db in C minor, can't be marked.
 - **Voicings:** Close, Open, Drop 2, Spread, Shell, plus inversions, octave and an added bass note
 - **Smooth:** picks the inversion closest to the previous chord. It overrides the Inversion setting.
 - **Feel:** strum (0 to 80 ms) and humanise

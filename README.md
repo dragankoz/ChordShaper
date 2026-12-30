@@ -53,6 +53,10 @@ The version, build number and build time are at the top right of every screen. T
 ## Removing a chord
 Click a chord slot on any of the three screens and press Delete (or Backspace). It goes straight away, without asking. While ChordShaper has the keyboard, Delete never reaches Live.
 
+## Genre and Exotic chords
+- **Genre** on the ChordShaper tab marks the chords that style uses. An outline and "Often" mean a lot, a dot means sometimes. It is the same genre as on the other two tabs, and here it changes nothing else. The marks are hidden while an Exotic type is on.
+- **Exotic**, beside sus4, puts one of ten fixed shapes (aug, dim7, 7#9 and so on) on every pad, whatever the scale. Pick a normal chord type to go back. ProgressionShaper's own suggestions keep to the normal type.
+
 ## ProgressionShaper
 Build a progression one chord at a time, on the second tab at the top.
 - The ring on the left sets the first chord. The chords that could follow fan out to the right.
