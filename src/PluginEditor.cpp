@@ -642,7 +642,12 @@ ChordShaperEditor::ChordShaperEditor (ChordShaperProcessor& p)
     content.addChildComponent (closeSketchpad);
     closeSketchpad.setTooltip (help::mainScreen);
     closeSketchpad.onClick = [this] { showSketchpad (false); };
-    for (size_t i = 0; i < theory::genres().size(); ++i) genre.addItem (theory::genres()[i].name, (int) i + 1);
+    for (size_t i = 0; i < theory::genres().size(); ++i)
+    {
+        const auto& g = theory::genres()[i];
+        if (i == 1 || (i > 1 && g.electronic != theory::genres()[i - 1].electronic)) genre.addSectionHeading (g.electronic ? "Electronic" : "Other styles");
+        genre.addItem (g.name, (int) i + 1);
+    }
     genre.setTooltip (help::genre);
     genre.setSelectedId (proc.genre + 1, dontSendNotification);
     genre.onChange = [this] { sketchpad.setGenre (genre.getSelectedId() - 1); };

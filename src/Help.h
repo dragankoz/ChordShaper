@@ -70,7 +70,7 @@ inline const char* const slotRemove = "Remove\nEmpties this slot.";
 // Sketchpad
 inline const char* const sketchpad = "Sketchpad\nBuild a progression one chord at a time. Pick a chord, and the ones that could follow it fan out for you to try.";
 inline const char* const mainScreen = "Main screen\nGoes back to the chord pads. Both screens share the same slots.";
-inline const char* const genre     = "Genre\nPuts that style's usual chords near the middle and marks its likeliest next ones. Jazz, neo-soul, blues and deep house also add their own extra notes. The others use the Chord setting on the main screen.";
+inline const char* const genre     = "Genre\nPuts that style's usual chords near the middle and marks its likeliest next ones. Many also add their own extra notes. Techno, Trance, Synthwave and other plainer styles use the Chord setting on the main screen.";
 inline const char* const sketchStage = "Chord map\nHigher chords are brighter and lower ones are darker. The further from the middle, the more experimental.";
 inline const char* const sketchRing = "Starting chords\nThe seven chords in your key. Click one to begin on it.";
 inline const char* const sketchOption = "\nRest here to hear it. Click to make it the next chord. Any chords after that stay where they are.";

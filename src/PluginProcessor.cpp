@@ -678,8 +678,8 @@ void ChordShaperProcessor::setStateInformation (const void* data, int size)
     editorWidth = jlimit (735, 1960, (int) state.getProperty ("width", 980));
     showHelp = (bool) state.getProperty ("help", false);
     showSketchpad = (bool) state.getProperty ("sketchpad", false);
-    genre = 0;
-    for (size_t i = 0; i < theory::genres().size(); ++i) if (state["genre"].toString() == theory::genres()[i].name) genre = (int) i;
+    const auto genreName = state["genre"].toString();
+    genre = theory::genreNamed (genreName == "Trance, techno" ? "Trance" : genreName.toStdString());   // one entry before it was split
     theory::Melody m;
     m.beatsPerBar = jlimit (1, 16, (int) state.getProperty ("melodyBar", 4));
     for (auto& n : StringArray::fromTokens (state["melody"].toString(), ",", ""))

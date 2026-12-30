@@ -101,31 +101,53 @@ inline std::vector<SketchChord> sketchPool (int scaleIndex)
 
 //==============================================================================
 // GENRES. Typical loops in a major and a minor key, written as semitones above the key plus the chord's quality, so 9m is vi
-// in major. These come from general knowledge of each style, not from measuring songs. Tweak or add your own.
-enum SketchStyle { plainStyle, sevenStyle, nineStyle, bluesStyle, houseStyle };   // the extra notes a genre leans on
+// in major. The menu lists them in this order. These come from general knowledge of each style, not from measuring songs. Tweak or add your own.
+enum SketchStyle { plainStyle, sevenStyle, nineStyle, bluesStyle, houseStyle, add9Style };   // the extra notes a genre leans on
 struct Genre
 {
     const char *name, *say;
     int home;                                                 // the scale it usually uses
     int style;
     std::array<const char*, 2> loops;
+    bool electronic = false;                                  // which part of the menu it goes in
 };
 inline const std::vector<Genre>& genres()
 {
     static const std::vector<Genre> g {
         { "Any genre", "", 0, plainStyle, { "", "" } },
+        { "House", "house", 1, sevenStyle, { "5 4m 9m 5, 9m 5 0 7, 2m 7 0, 0 9m 2m 7", "0m 10 8 7m, 0m 5m 7m, 0m 3 5m 7m, 8 10 0m" }, true },
+        { "Deep house", "deep house", 1, houseStyle, { "0 5, 2m 5, 9m 5 0 7, 0 4m 5", "0m 5m, 0m 8 10, 0m 7m 8 5m, 0m 10 8 7m, 0m 3 5m" }, true },
+        { "Tech house", "tech house", 1, sevenStyle, { "0 10, 9m 7, 2m 0", "0m 10, 0m 5m, 0m 1, 0m 3m" }, true },
+        { "Progressive house", "progressive house", 1, add9Style, { "9m 5 0 7, 5 0 7 9m, 0 7 9m 5, 5 7 9m 4m", "0m 3 10 8, 0m 8 3 10, 8 10 0m 7m, 8 0m 10 7m, 0m 8 5m" }, true },
+        { "Melodic techno", "melodic techno", 1, add9Style, { "9m 5 4m, 9m 4m 5 7, 0 4m 5", "0m 8 7m, 0m 8 10 5m, 0m 5m 8 10, 0m 3 7m 8, 0m 1" }, true },
+        { "Techno", "techno", 1, plainStyle, { "0m 3m, 0 1, 9m 5m, 9m 4m", "0m 1, 0m 10m, 0m 3m, 0m 5m 3m, 0m 8m, 0m 7m" }, true },
+        { "Dub techno", "dub techno", 1, houseStyle, { "9m 2m, 9m 4m, 2m 5", "0m 5m, 0m 10m, 0m 3m, 0m 7m 5m, 0m 8" }, true },
+        { "Trance", "trance", 1, plainStyle, { "9m 5 0 7, 0 7 9m 5, 5 7 9m 4m", "0m 8 3 10, 0m 10 8 7m, 0m 3 10 8, 0m 5m 8 10, 8 10 0m" }, true },
+        { "Psytrance", "psytrance", 1, plainStyle, { "0 1, 0 1 10, 9m 5 4", "0m 1, 0m 1 10m, 0m 8 7, 0m 10 1" }, true },
+        { "Hardstyle", "hardstyle", 1, plainStyle, { "9m 5 0 7, 5 7 9m 0, 9m 7 5 4", "0m 8 3 10, 8 10 0m 3, 0m 10 8 7, 0m 5m 8 7" }, true },
+        { "Drum & bass", "drum and bass", 1, sevenStyle, { "9m 5 7, 9m 4m 5, 2m 4m 9m", "0m 8 10, 0m 8 7m, 0m 5m 8, 0m 3 10 5m, 0m 1" }, true },
+        { "Liquid DnB", "liquid drum and bass", 1, nineStyle, { "5 4m 9m, 9m 0 4m, 2m 7 0 9m, 5 7 4m 9m", "0m 3 7m, 0m 3 8 7, 8 7m 0m, 5m 10 3 8" }, true },
+        { "Dubstep", "dubstep", 1, plainStyle, { "9m 5 7, 9m 5 4, 5 7 9m", "0m 8 10, 8 10 0m, 0m 1, 0m 8 7, 0m 3 8" }, true },
+        { "UK garage", "UK garage", 1, nineStyle, { "2m 4m 9m, 5 4m 2m, 2m 7 0 9m, 5 4 9m", "0m 5m 7m, 0m 8 7, 8 7m 0m, 0m 5m 10 3" }, true },
+        { "Future bass", "future bass", 0, nineStyle, { "5 7 4m 9m, 5 4 9m, 5 7 9m 0, 5 5m 0, 2m 4m 5 7", "8 10 0m 3, 8 10 7m 0m, 8 7 0m, 0m 3 8 10" }, true },
+        { "Synthwave", "synthwave", 1, plainStyle, { "0 9m 5 7, 9m 5 0 7, 0 10 5, 0 4m 5", "0m 8 10, 0m 8 3 10, 0m 10 8 10, 0m 5m 10 3, 8 10 0m" }, true },
+        { "Ambient", "ambient music", 0, add9Style, { "0 5, 0 4m 5, 5 0 9m, 0 2 5, 0 5m", "0m 8, 0m 3 8, 0m 5m, 3 8 0m 10, 0m 5" }, true },
         { "Pop", "pop", 0, plainStyle, { "0 7 9m 5, 9m 5 0 7, 0 9m 5 7, 0 4m 5 7, 0 5 9m 7, 0 5 5m", "0m 8 3 10, 0m 10 8 10, 0m 5m 8 10, 0m 7m 8 10" } },
         { "Rock", "rock", 0, plainStyle, { "0 10 5, 0 5 7 5, 0 3 5, 0 8 10, 9m 5 0 7", "0m 10 8 10, 0m 3 10 5, 0m 8 10, 0m 7m 8" } },
         { "Blues", "blues", 0, bluesStyle, { "0 5 0 7 5, 0 9 2 7, 0 5 6dim 0 9 2m 7", "0m 5m 0m 8 7, 0m 5m 0m 7, 0m 2dim 7" } },
         { "Jazz, lo-fi", "jazz and lo-fi", 0, sevenStyle, { "2m 7 0 9m, 0 9 2m 7, 4m 9 2m 7 0, 5m 10 0, 2m 1 0", "2dim 7 0m, 0m 5m 10 3 8 2dim 7" } },
         { "Neo-soul", "neo-soul", 0, nineStyle, { "5 4 9m 0, 2m 7 0, 5 4m 2m, 5 5m 0, 0 4 9m", "0m 5m 7m, 8 7 0m 3, 0m 10 8 7, 2dim 7 0m" } },
-        { "Deep house", "deep house", 1, houseStyle, { "0 5, 2m 5, 9m 5 0 7, 0 4m 5", "0m 5m, 0m 8 10, 0m 7m 8 5m, 0m 10 8 7m, 0m 3 5m" } },
-        { "Trance, techno", "trance and techno", 1, plainStyle, { "9m 5 0 7, 0 7 9m 5, 5 7 9m 4m", "0m 8 3 10, 0m 10 8 7m, 0m 3 10 8, 0m 5m 8 10" } },
         { "Trap, drill", "trap and drill", 1, plainStyle, { "9m 5, 9m 4m 5, 9m 2m 4, 0 4m 5", "0m 8, 0m 1, 0m 8 7, 0m 5m, 0m 8 7m, 0m 10 8" } },
         { "Cinematic", "film music", 1, plainStyle, { "0 5m, 0 8 10, 0 9m 5 7, 0 3 8", "0m 8 3 10, 0m 8 5m 7, 0m 8m" } },
         { "Flamenco", "flamenco", 1, plainStyle, { "9m 7 5 4, 2m 7 0 5 4, 5 4", "0m 10 8 7, 5m 10 3 8 7, 7 1" } },
     };
     return g;
+}
+
+inline int genreNamed (const std::string& name)          // 0, any genre, if there is no such name
+{
+    for (size_t i = 0; i < genres().size(); ++i) if (name == genres()[i].name) return (int) i;
+    return 0;
 }
 
 // A genre's loops for one family of scales, as chord ids. Empty for "Any genre".
@@ -156,6 +178,12 @@ inline Chord dressChord (const SketchChord& c, const SketchSettings& s)
     r.root = mod12 (s.key + c.sem);
     r.spelling = spell (keySpelling (s.key, s.scale).letter + c.degree, r.root);
     r.mask = c.triad;
+    if (style == add9Style)
+    {
+        if (c.quality == majorQ) r.mask = maskOf ({0,4,7,14});
+        if (c.quality == minorQ) r.mask = maskOf ({0,3,7,14});
+        return r;
+    }
     if (style != plainStyle)
     {
         if (c.quality == majorQ)

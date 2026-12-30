@@ -246,10 +246,15 @@ int main (int argc, char** argv)
         auto l = suggestChords (start, {}, 0, { 0, 0, 0, 0 }, 0);
         std::string centre; for (auto& x : l) if (x.band == 0) centre += chordName (x.chord) + " ";
         expect (centre, "F G Dm Am Em "); expect (find (l, "A").why, "Pulls to Dm");
-        l = suggestChords (diatonicChord (0,0,1,2), {}, 0, { 0, 0, 0, 4 }, 0);           // jazz: ii7 wants V7
+        l = suggestChords (diatonicChord (0,0,1,2), {}, 0, { 0, 0, 0, genreNamed ("Jazz, lo-fi") }, 0);           // jazz: ii7 wants V7
         CHECK (find (l, "G7").typical && find (l, "G7").row == 0); expect (find (l, "G7").why, "Typical next");
-        l = suggestChords (diatonicChord (9,1,0,3), {}, 0, { 9, 1, 0, 6 }, 0);           // deep house in A minor
+        l = suggestChords (diatonicChord (9,1,0,3), {}, 0, { 9, 1, 0, genreNamed ("Deep house") }, 0);           // deep house in A minor
         expect (find (l, "Dm9").why, "Typical next");
+        l = suggestChords (diatonicChord (9,1,0,0), {}, 0, { 9, 1, 0, genreNamed ("Techno") }, 0);         // techno slides one minor shape around
+        expect (find (l, "Cm").why, "Typical next"); expect (find (l, "Gm").why, "Typical next"); CHECK (find (l, "Cm").band <= 1);
+        expect (chordName (sketchStart ({ 9, 1, 0, genreNamed ("Melodic techno") })), "Am(add9)");
+        std::set<std::string> names; for (size_t i = 0; i < genres().size(); ++i) { CHECK (names.insert (genres()[i].name).second); CHECK (genreNamed (genres()[i].name) == (int) i); }
+        for (int g = 1; g < (int) genres().size(); ++g) for (int f = 0; f < 2; ++f) CHECK (genreLoops (g, f).size() >= 2);
         l = suggestChords (leadingChord (0,0,5,2), {}, 0, { 0, 0, 2, 0 }, 0);            // E7 in C
         expect (find (l, "Am7").why, "E7 pulls here"); expect (find (l, "Cmaj7").why, "Home");
         l = suggestChords (diatonicChord (0,0,4,0), {}, 0, { 0, 0, 0, 0 }, 0); CHECK (find (l, "C").band == 0);
@@ -265,6 +270,8 @@ int main (int argc, char** argv)
         p.setSlot (12, diatonicChord (0,0,0,0)); p.setStateInformation (mb.getData(), (int) mb.getSize());
         for (int i = 0; i < 16; ++i) CHECK (p.getSlot (i).valid() == (i < 8) && p.getBeats (i) == (i < 8 ? i + 1 : 4));
         CHECK (p.genre == 0 && ! p.showSketchpad);
+        old.setProperty ("genre", "Trance, techno", nullptr); juce::AudioProcessor::copyXmlToBinary (*old.createXml(), mb);
+        p.setStateInformation (mb.getData(), (int) mb.getSize()); CHECK (p.genre == genreNamed ("Trance"));
 
         Host h; p.setPlayHead (&h); p.prepareToPlay (44100, 512);
         for (int i = 0; i < 16; ++i) { p.setSlot (i, diatonicChord (0,0,i % 7,0)); p.setBeats (i, i == 9 ? 2 : 1); }
@@ -272,9 +279,9 @@ int main (int argc, char** argv)
         juce::AudioBuffer<float> buf (2, 512); std::vector<int> order; h.playing = true;
         while (h.ppq < 17.5) { juce::MidiBuffer m; p.processBlock (buf, m); if (order.empty() || order.back() != p.playingSlot) order.push_back (p.playingSlot); h.ppq += 512 * 2 / 44100.0; }
         CHECK (order.size() == 17 && order.back() == 0); for (int i = 0; i < 16 && i < (int) order.size(); ++i) CHECK (order[(size_t) i] == i);
-        p.genre = 5; p.showSketchpad = true; p.getStateInformation (mb);
+        p.genre = genreNamed ("UK garage"); p.showSketchpad = true; p.getStateInformation (mb);
         ChordShaperProcessor q; q.setStateInformation (mb.getData(), (int) mb.getSize());
-        CHECK (q.genre == 5 && q.showSketchpad && q.getSlot (15) == p.getSlot (15) && q.getBeats (9) == 2);
+        CHECK (q.genre == genreNamed ("UK garage") && q.showSketchpad && q.getSlot (15) == p.getSlot (15) && q.getBeats (9) == 2);
     }
 
     // Sketchpad on screen: picking, going back, cutting, gaps, a full progression, genres
@@ -308,8 +315,8 @@ int main (int argc, char** argv)
         click ("G", N::option); CHECK (p.getSlot (15) == diatonicChord (0,0,4,0) && p.getBeats (14) == 12 && pad.activeSlot == 15 && pad.full);   // gap closed up
         CHECK (! pad.more.isVisible()); for (auto& n : pad.nodes) CHECK (n.kind != N::option);
         pad.clearAll(); CHECK (path().empty());
-        pad.setGenre (6); CHECK (p.choice ("scale") == 1 && has ("Cm9", N::active)); click ("Fm9", N::option); expect (path(), "Cm9 Fm9");
-        pad.setGenre (3); expect (path(), "Cm9 Fm9"); CHECK (p.choice ("scale") == 1);   // chords already picked are left alone
+        pad.setGenre (genreNamed ("Deep house")); CHECK (p.choice ("scale") == 1 && has ("Cm9", N::active)); click ("Fm9", N::option); expect (path(), "Cm9 Fm9");
+        pad.setGenre (genreNamed ("Blues")); expect (path(), "Cm9 Fm9"); CHECK (p.choice ("scale") == 1);   // chords already picked are left alone
         p.preview = true; for (int i = 0; i < 4; ++i) block(); CHECK (p.playingSlot == 0);
         p.preview = false; block();
         ce->showMelody (true); CHECK (! pad.isVisible() && ce->getMelodyPanel().isVisible()); ce->showSketchpad (true); CHECK (! ce->getMelodyPanel().isVisible());
@@ -319,7 +326,7 @@ int main (int argc, char** argv)
         std::mt19937 rng (5);
         for (int walk = 0; walk < 300; ++walk)
         {
-            p.setChoice ("key", (int) (rng() % 12)); p.setChoice ("scale", (int) (rng() % 14)); p.setChoice ("type", (int) (rng() % 8)); p.genre = walk % 3 ? (int) (rng() % 11) : 0;
+            p.setChoice ("key", (int) (rng() % 12)); p.setChoice ("scale", (int) (rng() % 14)); p.setChoice ("type", (int) (rng() % 8)); p.genre = walk % 3 ? (int) (rng() % genres().size()) : 0;
             pad.clearAll(); if (! pad.isVisible()) ce->showSketchpad (true);
             for (int i = 0; i < 16; ++i)
             {
@@ -388,11 +395,11 @@ int main (int argc, char** argv)
             p.setMelody (m); ce->showMelody (true); ce->getMelodyPanel().melodyArrived(); ce->getMelodyPanel().choose (2);
             for (int i = 0; i < 100; ++i) p.processBlock (buf, m0);
         }
-        if (argc > 2 && juce::String (argv[2]) == "sketch")          // out.png sketch <number of chords, 0 to 16> <which one is open> [genre]
+        if (argc > 2 && juce::String (argv[2]) == "sketch")          // out.png sketch <number of chords, 0 to 16> <which one is open> [genre name]
         {
             const int chords = juce::String (argv[3]).getIntValue(), open = juce::String (argv[4]).getIntValue();
             p.preview = false; p.processBlock (buf, m0); p.setChoice ("type", 0); p.setChoice ("key", 0); p.setChoice ("scale", 0);
-            auto& pad = ce->getSketchpad(); ce->showSketchpad (true); pad.clearAll(); if (argc > 5) pad.setGenre (juce::String (argv[5]).getIntValue());
+            auto& pad = ce->getSketchpad(); ce->showSketchpad (true); pad.clearAll(); if (argc > 5) pad.setGenre (genreNamed (argv[5]));
             std::mt19937 rng (4);
             for (int i = 1; i < chords; ++i) { std::vector<ui::Sketchpad::Node> o; for (auto& n : pad.nodes) if (n.kind == n.option) o.push_back (n); pad.press (o[rng() % o.size()]); }
             if (chords > 0) pad.select (open);
