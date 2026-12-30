@@ -54,7 +54,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ChordShaper-Windows-VST3
-          path: build/ChordShaper_artefacts/Release/VST3/
+          # Leaves out the .lib and .exp files that Visual Studio puts beside the plugin.
+          path: build/ChordShaper_artefacts/Release/VST3/*.vst3
           if-no-files-found: error
           retention-days: 30
 
