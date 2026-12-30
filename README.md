@@ -33,10 +33,18 @@ Monitor In mutes clips on that track. If you drag chords onto the synth's track 
 | C2 to B2, black | A chord that leads to the white key above (A# leads to IV) |
 | C3 and up | Melody, snapped to the scale if you like |
 
+## Sketchpad
+Click Sketchpad on the main screen to build a progression one chord at a time.
+- The circle on the left sets the first chord. The chords that could follow fan out to the right.
+- Higher is brighter, lower is darker. Further from the middle is more experimental.
+- Rest on a chord to hear it (while Live is stopped), click to add it. Click an earlier chord to see its options again. Later chords stay unless you press "Cut after this".
+- Genre puts a style's usual chords near the middle and marks its likeliest next ones.
+- Sketchpad and the main screen share the same 16 slots, so Voicing, Smooth, Strum and the rest apply to both. The top row plays first, then the bottom row.
+
 ## Chords from a melody
 Open "Chords from melody", then either press "Listen to track" and play the clip in Live, or load or drop a .mid file.
 Click a row to load it into the slots and hear it with the melody.
-The slots hold 8 chords, so long melodies get longer chords, up to 32 beats each.
+Each version has up to 8 chords, so long melodies get longer chords, up to 32 beats each.
 
 ## Build it yourself
 Needs CMake 3.22+ and Visual Studio 2022 (Windows) or Xcode (Mac).
@@ -50,8 +58,10 @@ To cross-build for Windows from Linux, add `-DCMAKE_TOOLCHAIN_FILE=cmake/mingw.c
 ## Where to change things
 - `src/Theory.h`: scales, chord types, voicings, ready-made progressions
 - `src/Harmonise.h`: the melody styles and how chords are scored
+- `src/Sketch.h`: the chords Sketchpad offers, where they sit, and the genres
 - `src/PluginProcessor.cpp`: MIDI handling, timing, saving
 - `src/PluginEditor.cpp`: the interface
+- `src/Sketchpad.cpp`: the Sketchpad screen
 - `src/Help.h`: the wording of the popup help
 - `src/Synth.h`: the built-in sounds
 

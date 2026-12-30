@@ -10,7 +10,7 @@ ChordShaper is Dragan Kocovski's chord-writing plugin, similar in basic function
 - **Set up but never built:** Mac VST3 and Audio Unit
 - **Built with:** C++17, JUCE 7.0.12, CMake
 - **Main host:** Ableton Live 12.4 on Windows 11
-- **GitHub account:** dragankoz. The source has not been pushed there yet.
+- **GitHub account:** dragankoz. Source: github.com/dragankoz/ChordShaper.
 
 ## Where things stand
 
@@ -21,6 +21,7 @@ ChordShaper is Dragan Kocovski's chord-writing plugin, similar in basic function
 | Drag the whole progression into Live | Confirmed in Live 12.4.16 on 30 December, using the previous build |
 | Drag a single pad or slot into Live | New in the latest build. Passed in a test host, not yet tried in Live |
 | Exported clips playing correctly on the plugin's own track | Fixed in the latest build. Passed automated tests, not yet tried in Live |
+| Sketchpad and 16 slots | Built. Covered by automated tests, not yet tried in Live |
 | Mac version | Not built or tested |
 | Installer and code signing | Not started |
 
@@ -39,7 +40,8 @@ ChordShaper is Dragan Kocovski's chord-writing plugin, similar in basic function
 - **Voicings:** Close, Open, Drop 2, Spread, Shell, plus inversions, octave and an added bass note
 - **Smooth:** picks the inversion closest to the previous chord. It overrides the Inversion setting.
 - **Feel:** strum (0 to 80 ms) and humanise
-- **Progression:** 8 slots, 11 ready-made progressions, follows Live or plays by itself. Each slot is two buttons: the top half plays the chord, the bottom half has - and + to change its length by one bar (right-click for any length)
+- **Sketchpad:** a second screen where the chords that could follow fan out from the one you picked. Brighter is higher, darker is lower, experimental is further out. 26 genres plus "Any genre", 18 of them electronic
+- **Progression:** 16 slots in two rows, 11 ready-made progressions, follows Live or plays by itself. Each slot is two buttons: the top half plays the chord, the bottom half has - and + to change its length by one bar (right-click for any length)
 - **Melody notes:** as played, or snapped to the scale, pentatonic or current chord
 - **Detect key:** listens, then lists the likeliest keys
 - **Chords from melody:** 8 styles (Simple, Emotional, Jazzy, Borrowed, Pulling, Dreamy, Busy, Slow) and a "More ideas" button
@@ -61,8 +63,10 @@ ChordShaper is Dragan Kocovski's chord-writing plugin, similar in basic function
 |---|---|
 | `src/Theory.h` | Scales, chord types, naming, voicings, progressions, key detection. No JUCE. |
 | `src/Harmonise.h` | Melody styles and the search that picks chords. No JUCE. |
+| `src/Sketch.h` | What Sketchpad offers: the chord table, genres and ranking. No JUCE. |
 | `src/PluginProcessor.*` | MIDI, timing, melody capture, saving, MIDI export |
-| `src/PluginEditor.*` | The whole interface |
+| `src/PluginEditor.*` | The interface |
+| `src/Sketchpad.cpp` | The Sketchpad screen (declared in `PluginEditor.h`) |
 | `src/Help.h` | The wording of the popup help. Shown while the Help button is on. |
 | `src/Synth.h` | Built-in sounds |
 | `tests/Tests.cpp` | Automated tests, and optional interface screenshots |
@@ -75,6 +79,7 @@ ChordShaper is Dragan Kocovski's chord-writing plugin, similar in basic function
 - **Notes** are tracked in groups with a count per pitch, so overlapping chords that share notes don't leave notes hanging.
 - **Slots** are always voiced from slot 1 onwards, so playback and exported MIDI match.
 - **Melody chords** come from a best-path (Viterbi) search. It scores how well each chord fits the melody, how strong the move from the last chord is, and what the style prefers. Each new version is nudged away from the earlier ones.
+- **Sketchpad** edits the same slots as the main screen. The chord table is placed by hand for major and minor. The other 12 scales put their own seven chords in the middle and borrow the rest. Genre data is from general knowledge, not from analysing songs. A genre whose style isn't `plainStyle` decides the chord type, otherwise the Chord setting does. Genre and the open screen are saved as state properties, not parameters.
 - **"% fit"** is the share of melody time that lands on chord notes. It is not a quality score.
 - **Three or more notes starting at exactly the same moment** are treated as a chord from a clip and passed through untouched. This stops exported clips from triggering other chords.
 - **The interface** is drawn at 980 x 640 and scaled. Positions are in `ChordShaperEditor::layout()`.
@@ -122,7 +127,7 @@ As far as is known, Live doesn't pass its own clips to plugins, so clips can't b
 ## Before release
 
 - [ ] Try the latest build in Live: whole progression, single pad, single slot, "Listen to track"
-- [ ] Push the source to GitHub and run the build workflow
+- [x] Push the source to GitHub and run the build workflow
 - [ ] Test the Mac version in Live and Logic
 - [ ] Decide on the licence
 - [ ] Check the name on IP Australia and the US and EU registers, and ask a trade mark lawyer
@@ -137,7 +142,8 @@ Web searches only, no trade mark registers. No product called ChordShaper turned
 
 ## Known limits
 
-- Progressions hold 8 chords. For long melodies each chord gets longer, up to 32 beats, so very long melodies are only partly covered.
+- Progressions hold 16 chords, but the trigger keys only play slots 1 to 8.
+- Versions made from a melody have up to 8 chords. For long melodies each chord gets longer, up to 32 beats, so very long melodies are only partly covered.
 - The melody feature works best on a single line. It doesn't separate chords or several voices.
 - Melody timing depends on Live running. Without it, timing starts from the first note at the current tempo.
 - Logic doesn't normally pass MIDI from an instrument to other tracks, so Logic users would use the built-in sounds or drag MIDI out.
@@ -145,8 +151,8 @@ Web searches only, no trade mark registers. No product called ChordShaper turned
 
 ## Ideas, not agreed
 
-- A larger set of progressions by genre
-- More than 8 slots, or several sections
+- A larger set of progressions by genre, or the Progressions menu grouped by genre
+- Several sections
 - Rhythm patterns and arpeggios
 - A favourites list for melody versions
 

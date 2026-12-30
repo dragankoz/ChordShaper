@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Harmonise.h"
+#include "Sketch.h"
 
 // Keyboard zones, using Ableton's note names (C3 = 60).
 namespace zones
@@ -13,7 +14,7 @@ constexpr int melodyLow = 60;                // C3 up    melody
 class ChordShaperProcessor : public juce::AudioProcessor
 {
 public:
-    static constexpr int numSlots = 8;
+    static constexpr int numSlots = 16;             // two rows of eight. The trigger keys play the first row
 
     ChordShaperProcessor();
     ~ChordShaperProcessor() override = default;
@@ -82,7 +83,9 @@ public:
     std::atomic<int> capturedCount { 0 };
 
     int editorWidth = 980;
-    bool showHelp = false;
+    bool showHelp = false, showSketchpad = false;
+    int genre = 0;                                 // Sketchpad's genre, an index into theory::genres()
+    theory::SketchSettings sketchSettings() const { return { choice ("key"), choice ("scale"), choice ("type"), genre }; }
 
 private:
     struct Command { enum Type { chordOn, chordOff, keyOn, keyOff } type; uint64_t chord; int note; };

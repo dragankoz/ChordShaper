@@ -657,6 +657,8 @@ void ChordShaperProcessor::getStateInformation (MemoryBlock& dest)
     state.setProperty ("melodyBar", m.beatsPerBar, nullptr);
     state.setProperty ("width", editorWidth, nullptr);
     state.setProperty ("help", showHelp, nullptr);
+    state.setProperty ("sketchpad", showSketchpad, nullptr);
+    state.setProperty ("genre", String (theory::genres()[(size_t) genre].name), nullptr);   // by name, so the list can change
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, dest);
 }
 
@@ -675,6 +677,9 @@ void ChordShaperProcessor::setStateInformation (const void* data, int size)
     }
     editorWidth = jlimit (735, 1960, (int) state.getProperty ("width", 980));
     showHelp = (bool) state.getProperty ("help", false);
+    showSketchpad = (bool) state.getProperty ("sketchpad", false);
+    const auto genreName = state["genre"].toString();
+    genre = theory::genreNamed (genreName == "Trance, techno" ? "Trance" : genreName.toStdString());   // one entry before it was split
     theory::Melody m;
     m.beatsPerBar = jlimit (1, 16, (int) state.getProperty ("melodyBar", 4));
     for (auto& n : StringArray::fromTokens (state["melody"].toString(), ",", ""))

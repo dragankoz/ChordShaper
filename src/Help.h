@@ -58,18 +58,33 @@ inline const char* const melody    = "Melody\nWhat happens to notes you play fro
 inline const char* const play      = "Play\nLoops the progression without starting Live. Click again to stop.";
 inline const char* const sync      = "Follow Live\nPlays the progression in time whenever Live is playing.";
 inline const char* const presets   = "Progressions\nFills the slots with a ready-made progression in your key. This replaces the chords already there.";
-inline const char* const clear     = "Clear\nEmpties all eight slots.";
+inline const char* const clear     = "Clear\nEmpties all 16 slots.";
 inline const char* const fromMelody = "Chords from melody\nMakes eight chord versions that fit a melody. You can also drop a .mid file anywhere on this window.";
 inline const char* const handle    = "Drag MIDI to track\nDrag this onto a MIDI track to make a clip of the whole progression, or click it to save a .mid file.";
-inline const char* const slotEmpty = "Empty slot\nDrag a chord here, or press + on a chord. The slots play from left to right.";
+inline const char* const slotEmpty = "Empty slot\nDrag a chord here, or press + on a chord. The slots play from left to right, the top row first.";
 inline const char* const slot      = "Progression slot\nClick the top half to hear it. Drag it to another slot to swap them, or onto a MIDI track to make a clip.";
 inline const char* const slotShorter = "Shorter\nMakes this chord one bar shorter. Right-click to pick any length, including single beats.";
 inline const char* const slotLonger = "Longer\nMakes this chord one bar longer. Right-click to pick any length, including single beats.";
 inline const char* const slotRemove = "Remove\nEmpties this slot.";
 
+// Sketchpad
+inline const char* const sketchpad = "Sketchpad\nBuild a progression one chord at a time. Pick a chord, and the ones that could follow it fan out for you to try.";
+inline const char* const mainScreen = "Main screen\nGoes back to the chord pads. Both screens share the same slots.";
+inline const char* const genre     = "Genre\nPuts that style's usual chords near the middle and marks its likeliest next ones. Many also add their own extra notes. Techno, Trance, Synthwave and other plainer styles use the Chord setting on the main screen.";
+inline const char* const sketchStage = "Chord map\nHigher chords are brighter and lower ones are darker. The further from the middle, the more experimental.";
+inline const char* const sketchRing = "Starting chords\nThe seven chords in your key. Click one to begin on it.";
+inline const char* const sketchOption = "\nRest here to hear it. Click to make it the next chord. Any chords after that stay where they are.";
+inline const char* const sketchChosen = "\nThis is the chord that already comes next. Click to move on to it.";
+inline const char* const sketchPast = "\nClick to go back to this chord and see its options again. The chords after it stay.";
+inline const char* const sketchActive = "\nThe chords to the right are ideas for what could follow this one.";
+inline const char* const sketchMore = "More ideas\nSwaps the less common and experimental chords for different ones.";
+inline const char* const sketchCut  = "Cut after this\nRemoves every chord after the open one.";
+inline const char* const sketchSlot = "Progression slot\nClick the top half to open this chord and see what could follow it. Drag it to another slot to swap them.";
+inline const char* const sketchEmpty = "Empty slot\nThe next chord you pick goes in the first of these. The top row plays first.";
+
 // Keyboard
 inline const char* const keyboard  = "Keyboard\nLights up the keys you press and the notes being played. Click a key to play it.";
-inline const char* const keySlots  = "Slot keys, C1 to G1\nEach key plays one progression slot, from 1 to 8.";
+inline const char* const keySlots  = "Slot keys, C1 to G1\nEach key plays one progression slot in the top row, from 1 to 8.";
 inline const char* const keyChords = "Chord keys, C2 to B2\nWhite keys play the seven \"In key\" chords. Black keys play a chord that leads to the white key above, except A#, which leads to chord IV.";
 inline const char* const keyMelody = "Melody keys, C3 and up\nPlay single notes over your chords. The Melody setting decides whether they're moved to fit.";
 
