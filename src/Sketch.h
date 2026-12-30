@@ -115,10 +115,12 @@ inline const std::vector<Genre>& genres()
 {
     static const std::vector<Genre> g {
         { "Any genre", "", 0, plainStyle, { "", "" } },
+        { "Progressive house", "progressive house", 1, add9Style, { "0 7 9m 5, 9m 5 0 7, 5 0 7 9m, 0 9m 5 7, 2m 7 0, 0 5 7", "0m 8 3 10, 8 10 0m 7m, 0m 10 8, 8 0m 10 7m, 3 5m 7m 8 10, 0m 5m 8 10, 0m 8 7m" }, true },
+        { "Tech house", "tech house", 1, sevenStyle, { "9m 4m, 2m 9m, 2m 7, 0 10", "0m 7m, 0m 10, 0m 5m, 0m 3m 0m 10m, 0m 5m 7m, 0m 8 7m, 0m 1" }, true },
+        { "Dubstep", "dubstep", 1, plainStyle, { "9m 5 4, 9m 4, 0 1", "0m 1, 0m 8 7, 0m 5m 2dim, 0m 6m, 0m 10 8 7, 0m 8 1" }, true },
+        { "Melodic dubstep", "melodic dubstep", 1, add9Style, { "5 7 9m 0, 9m 5 0 7, 0 7 9m 5, 5 0 7 4m", "8 10 0m 3, 0m 8 3 10, 8 3 10 0m, 0m 10 8, 0m 5m 8 10, 8 10 7m 0m" }, true },
         { "House", "house", 1, sevenStyle, { "5 4m 9m 5, 9m 5 0 7, 2m 7 0, 0 9m 2m 7", "0m 10 8 7m, 0m 5m 7m, 0m 3 5m 7m, 8 10 0m" }, true },
         { "Deep house", "deep house", 1, houseStyle, { "0 5, 2m 5, 9m 5 0 7, 0 4m 5", "0m 5m, 0m 8 10, 0m 7m 8 5m, 0m 10 8 7m, 0m 3 5m" }, true },
-        { "Tech house", "tech house", 1, sevenStyle, { "0 10, 9m 7, 2m 0", "0m 10, 0m 5m, 0m 1, 0m 3m" }, true },
-        { "Progressive house", "progressive house", 1, add9Style, { "9m 5 0 7, 5 0 7 9m, 0 7 9m 5, 5 7 9m 4m", "0m 3 10 8, 0m 8 3 10, 8 10 0m 7m, 8 0m 10 7m, 0m 8 5m" }, true },
         { "Melodic techno", "melodic techno", 1, add9Style, { "9m 5 4m, 9m 4m 5 7, 0 4m 5", "0m 8 7m, 0m 8 10 5m, 0m 5m 8 10, 0m 3 7m 8, 0m 1" }, true },
         { "Techno", "techno", 1, plainStyle, { "0m 3m, 0 1, 9m 5m, 9m 4m", "0m 1, 0m 10m, 0m 3m, 0m 5m 3m, 0m 8m, 0m 7m" }, true },
         { "Dub techno", "dub techno", 1, houseStyle, { "9m 2m, 9m 4m, 2m 5", "0m 5m, 0m 10m, 0m 3m, 0m 7m 5m, 0m 8" }, true },
@@ -127,7 +129,6 @@ inline const std::vector<Genre>& genres()
         { "Hardstyle", "hardstyle", 1, plainStyle, { "9m 5 0 7, 5 7 9m 0, 9m 7 5 4", "0m 8 3 10, 8 10 0m 3, 0m 10 8 7, 0m 5m 8 7" }, true },
         { "Drum & bass", "drum and bass", 1, sevenStyle, { "9m 5 7, 9m 4m 5, 2m 4m 9m", "0m 8 10, 0m 8 7m, 0m 5m 8, 0m 3 10 5m, 0m 1" }, true },
         { "Liquid DnB", "liquid drum and bass", 1, nineStyle, { "5 4m 9m, 9m 0 4m, 2m 7 0 9m, 5 7 4m 9m", "0m 3 7m, 0m 3 8 7, 8 7m 0m, 5m 10 3 8" }, true },
-        { "Dubstep", "dubstep", 1, plainStyle, { "9m 5 7, 9m 5 4, 5 7 9m", "0m 8 10, 8 10 0m, 0m 1, 0m 8 7, 0m 3 8" }, true },
         { "UK garage", "UK garage", 1, nineStyle, { "2m 4m 9m, 5 4m 2m, 2m 7 0 9m, 5 4 9m", "0m 5m 7m, 0m 8 7, 8 7m 0m, 0m 5m 10 3" }, true },
         { "Future bass", "future bass", 0, nineStyle, { "5 7 4m 9m, 5 4 9m, 5 7 9m 0, 5 5m 0, 2m 4m 5 7", "8 10 0m 3, 8 10 7m 0m, 8 7 0m, 0m 3 8 10" }, true },
         { "Synthwave", "synthwave", 1, plainStyle, { "0 9m 5 7, 9m 5 0 7, 0 10 5, 0 4m 5", "0m 8 10, 0m 8 3 10, 0m 10 8 10, 0m 5m 10 3, 8 10 0m" }, true },

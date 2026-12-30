@@ -253,6 +253,12 @@ int main (int argc, char** argv)
         l = suggestChords (diatonicChord (9,1,0,0), {}, 0, { 9, 1, 0, genreNamed ("Techno") }, 0);         // techno slides one minor shape around
         expect (find (l, "Cm").why, "Typical next"); expect (find (l, "Gm").why, "Typical next"); CHECK (find (l, "Cm").band <= 1);
         expect (chordName (sketchStart ({ 9, 1, 0, genreNamed ("Melodic techno") })), "Am(add9)");
+        for (auto& x : std::vector<std::array<std::string, 3>> { { "Progressive house", "Fadd9", "Gadd9" }, { "Tech house", "Am7", "Em7" }, { "Dubstep", "Am", "Bb" }, { "Melodic dubstep", "Gadd9", "Am(add9)" } })
+        {
+            const SketchSettings set { 9, 1, 0, genreNamed (x[0]) }; bool found = false;                     // in A minor
+            for (auto& c : sketchPool (1)) if (chordName (dressChord (c, set)) == x[1]) { found = true; expect (find (suggestChords (dressChord (c, set), {}, 0, set, 0), x[2]).why, "Typical next"); }
+            CHECK (found);
+        }
         std::set<std::string> names; for (size_t i = 0; i < genres().size(); ++i) { CHECK (names.insert (genres()[i].name).second); CHECK (genreNamed (genres()[i].name) == (int) i); }
         for (int g = 1; g < (int) genres().size(); ++g) for (int f = 0; f < 2; ++f) CHECK (genreLoops (g, f).size() >= 2);
         l = suggestChords (leadingChord (0,0,5,2), {}, 0, { 0, 0, 2, 0 }, 0);            // E7 in C
