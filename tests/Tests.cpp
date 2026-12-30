@@ -146,6 +146,27 @@ int main (int argc, char** argv)
         for (unsigned seed = 0; seed < 2; ++seed) for (auto& v : harmoniseAll (m, 0, 0, 8, seed)) { std::cout << "  " << v.name << " (" << v.beatsEach << ")"; for (auto& c : v.chords) std::cout << " | " << chordName (c); std::cout << "  " << (int) (v.fit * 100) << "%\n"; }
     }
 
+    // Keyboard: every key lights up while it is held, including black keys that play other notes
+    {
+        ChordShaperProcessor p; p.prepareToPlay (44100, 512); p.loadProgression (0);
+        ui::Keyboard k (p); k.setSize (940, 76);
+        juce::AudioBuffer<float> buf (2, 512);
+        auto send = [&] (juce::MidiMessage msg) { juce::MidiBuffer m; m.addEvent (msg, 0); p.processBlock (buf, m); };
+        auto lit = [&] (int n) {
+            const auto img = k.createComponentSnapshot (k.getLocalBounds());
+            const auto r = k.keyBounds (n);
+            return img.getPixelAt (juce::roundToInt (r.getCentreX()), juce::roundToInt (r.getY() + 25)) == ui::tense; };
+        for (int n = zones::slotLow; n <= 84; ++n)
+        {
+            CHECK (! lit (n));
+            send (juce::MidiMessage::noteOn (1, n, 0.8f)); CHECK (lit (n));
+            send (juce::MidiMessage::noteOff (1, n));      CHECK (! lit (n));
+        }
+        send (juce::MidiMessage::noteOn (1, 49, 0.8f)); send (juce::MidiMessage::allNotesOff (1)); CHECK (! lit (49));
+        k.press (54); send (juce::MidiMessage::controllerEvent (1, 1, 0)); CHECK (lit (54));   // clicked with the mouse
+        k.press (-1); send (juce::MidiMessage::controllerEvent (1, 1, 0)); CHECK (! lit (54));
+    }
+
     // Help: every control has a description, and the button's state is saved with the set
     {
         ChordShaperProcessor p; p.loadProgression (0); CHECK (! p.showHelp);

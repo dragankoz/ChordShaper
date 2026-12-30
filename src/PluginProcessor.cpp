@@ -70,6 +70,7 @@ void ChordShaperProcessor::prepareToPlay (double sr, int block)
     for (auto& p : pending) p.used = false;
     refCount.fill (0);
     for (auto& s : sounding) s = false;
+    for (auto& k : pressed) k = false;
     seqActive = false; seqIndex = -1; seqCycle = -1;
 }
 
@@ -353,6 +354,7 @@ void ChordShaperProcessor::playSlot (int group, int slot, float velocity, int t)
 
 void ChordShaperProcessor::handleNoteOn (int note, float velocity, int t, bool partOfChord)
 {
+    pressed[(size_t) note] = true;
     if (listening)
     {
         auto& h = heard[(size_t) (note % 12)];
@@ -399,6 +401,12 @@ void ChordShaperProcessor::handleNoteOn (int note, float velocity, int t, bool p
     startGroup (note, { n }, velocity, t, false);
 }
 
+void ChordShaperProcessor::handleNoteOff (int note, int t)
+{
+    pressed[(size_t) note] = false;
+    releaseGroup (note, t);
+}
+
 void ChordShaperProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
 {
     ScopedNoDenormals noDenormals;
@@ -416,7 +424,7 @@ void ChordShaperProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&
                 case Command::chordOn:  playChord (auditionGroup, theory::Chord::unpack (c.chord), 0.75f, 0); break;
                 case Command::chordOff: releaseGroup (auditionGroup, 0); break;
                 case Command::keyOn:    handleNoteOn (c.note, 0.75f, 0); break;
-                case Command::keyOff:   releaseGroup (c.note, 0); break;
+                case Command::keyOff:   handleNoteOff (c.note, 0); break;
             }
         };
         for (int i = 0; i < r.blockSize1; ++i) run (commands[(size_t) (r.startIndex1 + i)]);
@@ -584,10 +592,10 @@ void ChordShaperProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&
             ++it;
             if (capturing && m.isNoteOnOrOff()) capture (m.getNoteNumber(), m.isNoteOn(), captureNow + t * beatsPerSample);
             if (m.isNoteOn())       handleNoteOn (m.getNoteNumber(), m.getFloatVelocity(), t, partOfChord);
-            else if (m.isNoteOff()) releaseGroup (m.getNoteNumber(), t);
+            else if (m.isNoteOff()) handleNoteOff (m.getNoteNumber(), t);
             else if (m.isAllNotesOff() || m.isAllSoundOff())
             {
-                for (int g = 0; g < 128; ++g) releaseGroup (g, t);
+                for (int n = 0; n < 128; ++n) handleNoteOff (n, t);
                 out.addEvent (m, t);
             }
             else out.addEvent (m, t);

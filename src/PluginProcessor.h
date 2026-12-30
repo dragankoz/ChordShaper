@@ -56,7 +56,8 @@ public:
     std::atomic<bool> preview { false }, listening { false };
     std::atomic<int> playingSlot { -1 };
     std::atomic<uint64_t> currentChord { 0 };
-    std::array<std::atomic<bool>, 128> sounding {};
+    std::array<std::atomic<bool>, 128> sounding {};                         // notes coming out
+    std::array<std::atomic<bool>, 128> pressed {};                          // keys held down, which may play other notes
     std::array<std::atomic<float>, 12> heard {};
 
     juce::MidiFile createMidiFile() const;                                  // the whole progression
@@ -98,6 +99,7 @@ private:
     void playChord (int group, const theory::Chord&, float velocity, int t);
     void playSlot (int group, int slot, float velocity, int t);
     void handleNoteOn (int note, float velocity, int t, bool partOfChord = false);
+    void handleNoteOff (int note, int t);
     struct Step { theory::Notes notes; int beats; };
     juce::MidiFile writeMidi (const std::vector<Step>&, const juce::String& name) const;
 

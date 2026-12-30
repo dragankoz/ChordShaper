@@ -67,7 +67,7 @@ inline const char* const slotBeats = "Length\nClick to change how many beats thi
 inline const char* const slotRemove = "Remove\nEmpties this slot.";
 
 // Keyboard
-inline const char* const keyboard  = "Keyboard\nShows the notes being played. Click a key to play it.";
+inline const char* const keyboard  = "Keyboard\nLights up the keys you press and the notes being played. Click a key to play it.";
 inline const char* const keySlots  = "Slot keys, C1 to G1\nEach key plays one progression slot, from 1 to 8.";
 inline const char* const keyChords = "Chord keys, C2 to B2\nWhite keys play the seven \"In key\" chords. Black keys play a chord that leads to the white key above, except A#, which leads to chord IV.";
 inline const char* const keyMelody = "Melody keys, C3 and up\nPlay single notes over your chords. The Melody setting decides whether they're moved to fit.";

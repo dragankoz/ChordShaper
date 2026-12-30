@@ -359,7 +359,7 @@ void Keyboard::paint (Graphics& g)
         {
             if (isBlack (n) != (black == 1)) continue;
             const auto r = keyBounds (n).reduced (0.75f, 0);
-            const bool on = proc.sounding[(size_t) n].load();
+            const bool on = proc.sounding[(size_t) n].load() || proc.pressed[(size_t) n].load();
             g.setColour (on ? tense : black ? ink : Colour (0xffe6e1d5));
             g.fillRoundedRectangle (r, 2.5f);
             if (n % 12 == 0)
