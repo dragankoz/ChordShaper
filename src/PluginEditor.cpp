@@ -1,3 +1,4 @@
+#include "BuildInfo.h"
 #include "PluginEditor.h"
 #include "BinaryData.h"
 
@@ -511,11 +512,22 @@ String Tabs::helpAt (Point<int> p) const
 {
     const char* const texts[] { help::mainScreen, help::sketchpad, help::rhythmpad };
     const int t = tabAt (p);
+    if (buildArea().contains (p)) return help::build;
     return t < 0 ? String() : String (texts[t]);
+}
+String Tabs::buildText()
+{
+    const Time t (1000 * (int64) buildinfo::seconds);
+    const int hour = t.getHours() % 12;
+    return "v" + String (buildinfo::version) + "   " + (buildinfo::number > 0 ? "Build " + String (buildinfo::number) : String ("Local build")) + "   "
+         + String (t.getDayOfMonth()) + " " + t.getMonthName (true) + " " + String (t.getYear()) + ", "
+         + String (hour == 0 ? 12 : hour) + ":" + String (t.getMinutes()).paddedLeft ('0', 2) + (t.getHours() < 12 ? " am" : " pm");
 }
 void Tabs::paint (Graphics& g)
 {
     g.fillAll (now.gap);
+    g.setColour (now.dim); g.setFont (font (13.5f));
+    g.drawText (buildText(), buildArea(), Justification::centredRight, false);
     const char* const names[] { "ChordShaper", "ProgressionShaper", "RhythmShaper" };
     for (int i = 0; i < 3; ++i)
     {

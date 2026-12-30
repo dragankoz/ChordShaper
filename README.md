@@ -47,6 +47,9 @@ If your keyboard doesn't reach C0, turn on "Slots from C1". The slots then start
 ## Light and dark
 ChordShaper follows the light or dark setting of Windows ("Choose your default app mode") or macOS, and changes with it while it is open. There is nothing to set in the plugin.
 
+## Which build is this?
+The version, build number and build time are at the top right of every screen. The number is the one in GitHub Actions. "Local build" means it was built by hand.
+
 ## Removing a chord
 Click a chord slot on any of the three screens and press Delete (or Backspace). It goes straight away, without asking. While ChordShaper has the keyboard, Delete never reaches Live.
 
@@ -54,7 +57,7 @@ Click a chord slot on any of the three screens and press Delete (or Backspace). 
 Build a progression one chord at a time, on the second tab at the top.
 - The ring on the left sets the first chord. The chords that could follow fan out to the right.
 - Higher is brighter, lower is darker. Further from the middle is more experimental.
-- Rest on a chord to hear it (while Live is stopped). Click it to hear it any time, also over the progression. Double-click to pick it. Double-click an earlier chord to see its options again. Later chords stay unless you press "Cut after this".
+- Rest on a chord to hear it (while Live is stopped). Click it to hear it any time, also over the progression. Double-click to pick it. Double-click an earlier chord to use it again as the next one, or click its slot below to see its options again. Later chords stay unless you press "Cut after this".
 - Genre puts a style's usual chords near the middle and marks its likeliest next ones.
 - ProgressionShaper and ChordShaper share the same 16 slots, so Voicing, Smooth, Strum and the rest apply to both. The top row plays first, then the bottom row.
 

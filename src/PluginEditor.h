@@ -169,6 +169,8 @@ struct Tabs : juce::Component, HelpArea
     void mouseExit (const juce::MouseEvent&) override { hover = -1; repaint(); }
     juce::String helpAt (juce::Point<int>) const override;
     juce::Rectangle<int> tabArea (int i) const { return { 4 + i * (tabWidth + 2), 4, tabWidth, height - 4 }; }
+    juce::Rectangle<int> buildArea() const { return { getWidth() - 340, 4, 324, height - 4 }; }
+    static juce::String buildText();                               // version, build number, and when it was built in this computer's time
     int tabAt (juce::Point<int> p) const { for (int i = 0; i < 3; ++i) if (tabArea (i).contains (p)) return i; return -1; }
     void show (int tab) { open = tab; repaint(); }
     int open = 0, hover = -1;                                      // 0 ChordShaper, 1 ProgressionShaper, 2 RhythmShaper

@@ -51,13 +51,24 @@ juce_add_plugin(ChordShaper
 
 juce_add_binary_data(ChordShaperData SOURCES fonts/Barlow-Medium.ttf fonts/Barlow-SemiBold.ttf)
 
+# Version, build number and build time, shown at the top right of the plugin
+set(BUILD_INFO_CPP ${CMAKE_CURRENT_BINARY_DIR}/BuildInfo.cpp)
+add_custom_target(ChordShaperBuildTime
+  COMMAND ${CMAKE_COMMAND} -DOUT=${BUILD_INFO_CPP} -DVERSION=${PROJECT_VERSION} -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/BuildInfo.cmake
+  BYPRODUCTS ${BUILD_INFO_CPP} VERBATIM)
+add_library(ChordShaperBuildInfo STATIC ${BUILD_INFO_CPP})
+set_source_files_properties(${BUILD_INFO_CPP} PROPERTIES GENERATED TRUE)
+set_target_properties(ChordShaperBuildInfo PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(ChordShaperBuildInfo PRIVATE src)
+add_dependencies(ChordShaperBuildInfo ChordShaperBuildTime)
+
 target_sources(ChordShaper PRIVATE src/PluginProcessor.cpp src/PluginEditor.cpp src/Sketchpad.cpp src/Rhythmpad.cpp)
 target_include_directories(ChordShaper PUBLIC src)
 target_compile_definitions(ChordShaper PUBLIC
   JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0
   JUCE_REPORT_APP_USAGE=0 JUCE_MODAL_LOOPS_PERMITTED=0)
 target_link_libraries(ChordShaper
-  PRIVATE ChordShaperData juce::juce_audio_utils
+  PRIVATE ChordShaperData ChordShaperBuildInfo juce::juce_audio_utils
   PUBLIC juce::juce_recommended_config_flags)
 if(MINGW)
   target_link_options(ChordShaper PUBLIC -static -static-libgcc -static-libstdc++)
@@ -75,7 +86,7 @@ if(CHORDSHAPER_TESTS)
   target_sources(ChordShaperTests PRIVATE tests/Tests.cpp src/PluginProcessor.cpp src/PluginEditor.cpp src/Sketchpad.cpp src/Rhythmpad.cpp)
   target_include_directories(ChordShaperTests PRIVATE src)
   target_compile_definitions(ChordShaperTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_DISPLAY_SPLASH_SCREEN=0 JucePlugin_Name="ChordShaper")
-  target_link_libraries(ChordShaperTests PRIVATE ChordShaperData juce::juce_audio_utils juce::juce_recommended_config_flags)
+  target_link_libraries(ChordShaperTests PRIVATE ChordShaperData ChordShaperBuildInfo juce::juce_audio_utils juce::juce_recommended_config_flags)
   if(MINGW)
     target_link_options(ChordShaperTests PRIVATE -static -static-libgcc -static-libstdc++)
   endif()

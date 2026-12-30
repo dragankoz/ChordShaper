@@ -1,3 +1,4 @@
+#include "BuildInfo.h"
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include <iostream>
@@ -334,6 +335,14 @@ int main (int argc, char** argv)
         CHECK (far (ui::Keyboard::pressed, ui::Keyboard::playing) > 100 && far (ui::Keyboard::playing, ui::Keyboard::off) > 90 && far (ui::Keyboard::pressed, ui::Keyboard::off) > 150);
     }
 
+    // The build label fits beside the tabs and gives a recent time
+    {
+        const auto t = ui::Tabs::buildText(); std::cout << t << "\n"; ui::Tabs tabs; tabs.setSize (980, ui::Tabs::height);
+        CHECK (t.startsWith ("v0.") && t.containsIgnoreCase ("build ") && (t.endsWith (" am") || t.endsWith (" pm")));
+        CHECK (ui::font (13.5f).getStringWidth (t) < tabs.buildArea().getWidth() && ! tabs.buildArea().intersects (tabs.tabArea (2)));
+        CHECK (std::abs (juce::Time::currentTimeMillis() / 1000 - buildinfo::seconds) < 24 * 3600 && tabs.helpAt (tabs.buildArea().getCentre()) == help::build);
+    }
+
     // Light and dark: the plugin follows the desktop, also while it is open, and its words can be read in both
     {
         static bool dark; dark = true;
@@ -410,7 +419,9 @@ int main (int argc, char** argv)
         click (ui::Sketchpad::Node::ring, 1);   CHECK (used() == 0 && block() > 0); p.stopAudition(); block();
         { const auto c = click (ui::Sketchpad::Node::ring, 2);   CHECK (used() == 1 && p.getSlot (0) == c); }
         { const auto c = click (ui::Sketchpad::Node::option, 2); CHECK (used() == 2 && p.getSlot (1) == c && pad.activeSlot == 1); }
-        click (ui::Sketchpad::Node::past, 1); CHECK (pad.activeSlot == 1); click (ui::Sketchpad::Node::past, 2); CHECK (pad.activeSlot == 0 && used() == 2);
+        click (ui::Sketchpad::Node::past, 1); CHECK (pad.activeSlot == 1); { const auto c = click (ui::Sketchpad::Node::past, 2); CHECK (c == p.getSlot (0) && p.getSlot (2) == c && pad.activeSlot == 2 && used() == 3); }
+        { pad.select (1); const auto c = click (ui::Sketchpad::Node::past, 2); CHECK (p.getSlot (2) == c && pad.activeSlot == 2 && used() == 3); }     // like an option, it takes the place of the next chord
+        pad.select (0); p.setSlot (2, {}); pad.tick();
         p.stopAudition(); block(); p.preview = true; block(); CHECK (p.playingSlot >= 0);     // over the progression too
         { const auto before = block(); rest(); CHECK (block() == before); click (ui::Sketchpad::Node::option, 1); CHECK (block() > before && used() == 2); }
     }
@@ -680,15 +691,18 @@ int main (int argc, char** argv)
         CHECK (path().empty() && has ("C", N::active));                          // looking changes nothing
         click ("Am", N::option); expect (path(), "C Am"); block(); CHECK (sounding());
         click ("F", N::option); p.setBeats (2, 8); click ("G", N::option); expect (path(), "C Am F G"); CHECK (p.getBeats (2) == 8 && pad.activeSlot == 3);
-        click ("Am", N::past); CHECK (pad.activeSlot == 1 && has ("F", N::option) && pad.cut.isVisible());
+        pad.select (1); pad.tick(); CHECK (pad.activeSlot == 1 && has ("F", N::option) && pad.cut.isVisible());
         click ("Dm", N::option); expect (path(), "C Am Dm G"); CHECK (p.getBeats (2) == 8);           // later chords and lengths stay
-        click ("C", N::past); click ("G", N::ring); expect (path(), "G Am Dm G");
+        pad.select (0); pad.tick(); click ("G", N::ring); expect (path(), "G Am Dm G");
         click ("Am", N::option); CHECK (pad.activeSlot == 1); pad.cutAfter(); expect (path(), "G Am"); CHECK (p.getBeats (2) == 4 && ! pad.cut.isVisible());
+        click ("G", N::past); expect (path(), "G Am G"); click ("Am", N::past); expect (path(), "G Am G Am"); CHECK (pad.activeSlot == 3 && p.getBeats (3) == 4); // back and forth
+        pad.select (1); pad.cutAfter();
         for (int i = 0; i < 12; ++i) { pad.moreIdeas(); CHECK (pad.nodes.size() > 8); }
         p.setSlot (0, {}); p.setSlot (1, {}); p.setSlot (5, diatonicChord (0,0,0,0)); p.setSlot (15, diatonicChord (0,0,3,0)); p.setBeats (15, 12);
         pad.select (15); CHECK (! pad.full && has ("C", N::past));
         p.setSlot (15, {}); pad.tick(); CHECK (pad.activeSlot == 5);             // its slot was emptied elsewhere
         p.setSlot (5, {}); for (int i = 1; i < 16; ++i) p.setSlot (i, diatonicChord (0,0,i % 3,0)); pad.select (15); CHECK (! pad.full && has ("+8", N::past));
+        { const int back = [&] { for (auto& n : pad.nodes) if (n.fold) return n.slot; return -1; }(); const auto before = path(); click ("+8", N::past); CHECK (pad.activeSlot == back && path() == before); pad.select (15); }   // it only goes back
         click ("G", N::option); CHECK (p.getSlot (15) == diatonicChord (0,0,4,0) && p.getBeats (14) == 12 && pad.activeSlot == 15 && pad.full);   // gap closed up
         CHECK (! pad.more.isVisible()); for (auto& n : pad.nodes) CHECK (n.kind != N::option);
         pad.clearAll(); CHECK (path().empty());

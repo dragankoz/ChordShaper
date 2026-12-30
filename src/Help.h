@@ -73,13 +73,15 @@ inline const char* const slotRemove = "Remove\nEmpties this slot.";
 
 // Sketchpad
 inline const char* const sketchpad = "ProgressionShaper\nBuild a progression one chord at a time. Pick a chord, and the ones that could follow it fan out for you to try.";
+inline const char* const build = "Build\nThe version, build number and build time of the plugin that is loaded. After an update, restart Live and check that the number went up.";
 inline const char* const mainScreen = "ChordShaper\nThe chord pads and the settings for how chords sound. All three screens share the same slots.";
 inline const char* const genre     = "Genre\nPuts that style's usual chords near the middle and marks its likeliest next ones. Many also add their own extra notes. Progressive house, Dubstep, Trance and other plainer styles use the Chord setting on the ChordShaper tab.";
 inline const char* const sketchStage = "Chord map\nHigher chords are brighter and lower ones are darker. The further from the middle, the more experimental.";
 inline const char* const sketchRing = "Starting chords\nThe seven chords in your key. Rest on one or click it to hear it. Double-click to begin on it.";
 inline const char* const sketchOption = "\nRest here or click to hear it. Double-click to make it the next chord. Any chords after that stay where they are.";
 inline const char* const sketchChosen = "\nThis is the chord that already comes next. Rest here or click to hear it. Double-click to move on to it.";
-inline const char* const sketchPast = "\nRest here or click to hear it. Double-click to go back to this chord and see its options again. The chords after it stay.";
+inline const char* const sketchPast = "\nRest here or click to hear it. Double-click to use it again as the next chord. To see its options again, click its slot below.";
+inline const char* const sketchFold = " earlier chords\nThere wasn't room for them all. Double-click to go back to the last of them.";
 inline const char* const sketchActive = "\nRest here or click to hear it. The chords to the right are ideas for what could follow this one.";
 inline const char* const sketchMore = "More ideas\nSwaps the less common and experimental chords for different ones.";
 inline const char* const sketchCut  = "Cut after this\nRemoves every chord after the open one.";

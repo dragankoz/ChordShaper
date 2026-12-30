@@ -124,7 +124,7 @@ void Sketchpad::press (const Node& pressed)
 {
     const Node n = pressed;                               // rebuilding replaces the list it lives in
     if (n.kind == Node::active) { keepStart(); hear (n.chord); rebuild(); return; }
-    if (n.kind == Node::past) { select (n.slot); return; }
+    if (n.fold) { select (n.slot); return; }              // "+3" opens the trail further back
     if (n.kind == Node::ring)
     {
         const auto used = filled();
@@ -135,7 +135,7 @@ void Sketchpad::press (const Node& pressed)
         return;
     }
 
-    keepStart();
+    keepStart();                                          // an option, or an earlier chord to use again: it comes next
     auto used = filled();
     const int at = activePosition (used);
     int slot = at + 1 < (int) used.size() ? used[(size_t) at + 1] : used[(size_t) at] + 1;
@@ -208,7 +208,7 @@ String Sketchpad::helpAt (Point<int> p) const
     const auto* n = nodeAt (p);
     if (n == nullptr) return help::sketchStage;
     if (n->kind == Node::ring) return help::sketchRing;
-    return n->name + (n->kind == Node::option ? (n->chosen ? help::sketchChosen : help::sketchOption) : n->kind == Node::past ? help::sketchPast : help::sketchActive);
+    return n->name + (n->kind == Node::option ? (n->chosen ? help::sketchChosen : help::sketchOption) : n->fold ? help::sketchFold : n->kind == Node::past ? help::sketchPast : help::sketchActive);
 }
 
 //============================================================================== keeping up to date
