@@ -313,16 +313,25 @@ int main (int argc, char** argv)
         {
             p.setChoice ("slotkeys", sixteen); CHECK (! lit (n));
             send (juce::MidiMessage::noteOn (1, n, 0.8f)); CHECK (lit (n));
-            for (int other = 24; other <= 96; ++other)              // nothing beside it, and nothing else among the slot and chord keys
+            for (int other = 24; other <= 96; ++other)              // the rest only show the softer colour, on the notes being played
             {
                 const auto light = k.lightOf (other); if (other == n) continue;
-                CHECK (light != ui::Keyboard::pressed); if (std::abs (other - n) <= 2 || other < p.keyLayout().melodyLow) CHECK (light == ui::Keyboard::off);
+                CHECK (light == (p.sounding[(size_t) other].load() ? ui::Keyboard::playing : ui::Keyboard::off));
             }
             send (juce::MidiMessage::noteOff (1, n));      CHECK (! lit (n));
         }
         send (juce::MidiMessage::noteOn (1, 49, 0.8f)); send (juce::MidiMessage::allNotesOff (1)); CHECK (! lit (49));
         k.press (54); send (juce::MidiMessage::controllerEvent (1, 1, 0)); CHECK (lit (54));   // clicked with the mouse
         k.press (-1); send (juce::MidiMessage::controllerEvent (1, 1, 0)); CHECK (! lit (54));
+    }
+
+    // Pressed, playing and resting keys are easy to tell apart, in light and dark
+    for (bool d : { true, false }) for (bool black : { true, false })
+    {
+        ui::useDark (d);
+        const auto far = [&] (ui::Keyboard::Light a, ui::Keyboard::Light b) { const auto x = ui::Keyboard::colourOf (a, black), y = ui::Keyboard::colourOf (b, black);
+            return std::abs (x.getRed() - y.getRed()) + std::abs (x.getGreen() - y.getGreen()) + std::abs (x.getBlue() - y.getBlue()); };
+        CHECK (far (ui::Keyboard::pressed, ui::Keyboard::playing) > 100 && far (ui::Keyboard::playing, ui::Keyboard::off) > 90 && far (ui::Keyboard::pressed, ui::Keyboard::off) > 150);
     }
 
     // Light and dark: the plugin follows the desktop, also while it is open, and its words can be read in both
@@ -345,8 +354,9 @@ int main (int argc, char** argv)
             {
                 ce->showSketchpad (screen == 1); ce->showRhythmpad (screen == 2);
                 const auto img = e->createComponentSnapshot (e->getLocalBounds());
-                const auto at = [&] (int x, int y) { return img.getPixelAt (x * img.getWidth() / 980, y * img.getHeight() / 640); };
+                const auto at = [&] (int x, int y) { return img.getPixelAt (x * img.getWidth() / 980, (y + 32) * img.getHeight() / 672); };
                 CHECK (at (10, 10) == c.ground && at (10, 60) == c.gap && at (10, 460) == c.ground);
+                for (int tab = 0; tab < 3; ++tab) CHECK (at (ce->getTabs().tabArea (tab).getX() + 3, -4) == (tab == screen ? c.ground : c.panel));
             }
             ce->showRhythmpad (false);
             CHECK (ce->getLookAndFeel().findColour (juce::PopupMenu::backgroundColourId) == c.well);
@@ -357,6 +367,81 @@ int main (int argc, char** argv)
         }
         for (auto back : { ui::stable, ui::moving, ui::tense }) CHECK (contrast (ui::ink, back) >= 4.5f);
         ui::isDark = ui::desktopIsDark;
+    }
+
+    // The tabs open each screen from any other, and a double click in ProgressionShaper picks a chord while a click only plays it
+    {
+        ChordShaperProcessor p; p.prepareToPlay (44100, 512); juce::AudioBuffer<float> buf (2, 512);
+        const auto block = [&] { juce::MidiBuffer m; p.processBlock (buf, m); int n = 0; for (auto& s : p.sounding) n += s.load() ? 1 : 0; return n; };
+        std::unique_ptr<juce::AudioProcessorEditor> e (p.createEditor()); auto* ce = static_cast<ChordShaperEditor*> (e.get());
+        const auto now = juce::Time::getCurrentTime();
+        const auto event = [&] (juce::Component& c, juce::Point<float> at, int clicks) { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys::leftButtonModifier, 1.0f, 0, 0, 0, 0, &c, &c, now, at, now, clicks, false); };
+        auto& tabs = ce->getTabs();
+        for (int from = 0; from < 3; ++from) for (int to = 0; to < 3; ++to)
+            for (int t : { from, to })
+            {
+                tabs.mouseDown (event (tabs, tabs.tabArea (t).getCentre().toFloat(), 1));
+                CHECK (tabs.open == t && p.showSketchpad == (t == 1) && p.showRhythmpad == (t == 2) && ce->getSketchpad().isVisible() == (t == 1) && ce->getRhythmpad().isVisible() == (t == 2));
+                CHECK (tabs.helpAt (tabs.tabArea (t).getCentre()).isNotEmpty());
+            }
+
+        ce->showScreen (1); auto& pad = ce->getSketchpad(); pad.clearAll(); pad.finishMoving(); p.stopAudition(); block();
+        const auto click = [&] (ui::Sketchpad::Node::Kind kind, int clicks)
+        {
+            for (auto& n : pad.nodes)
+                if (n.kind == kind && ! n.chosen)
+                {
+                    const auto c = n.chord; const auto at = n.area.getCentre().translated (0, -58.0f);
+                    for (int i = 1; i <= clicks; ++i) { pad.mouseDown (event (pad, at, i)); pad.mouseUp (event (pad, at, i)); }
+                    return c;
+                }
+            return Chord();
+        };
+        const auto used = [&] { int n = 0; for (int i = 0; i < 16; ++i) n += p.getSlot (i).valid() ? 1 : 0; return n; };
+        CHECK (block() == 0);
+        const auto rest = [&]                                                                  // on the first option, without clicking
+        {
+            pad.mouseExit (event (pad, {}, 0));
+            for (auto& n : pad.nodes) if (n.kind == ui::Sketchpad::Node::option) { pad.mouseMove (event (pad, n.area.getCentre().translated (0, -58.0f), 0)); break; }
+            juce::Thread::sleep (260); pad.tick();
+        };
+        rest(); CHECK (used() == 0 && block() > 0); p.stopAudition(); CHECK (block() == 0);
+        click (ui::Sketchpad::Node::option, 1); CHECK (used() == 0 && block() > 0); p.stopAudition(); CHECK (block() == 0);
+        click (ui::Sketchpad::Node::ring, 1);   CHECK (used() == 0 && block() > 0); p.stopAudition(); block();
+        { const auto c = click (ui::Sketchpad::Node::ring, 2);   CHECK (used() == 1 && p.getSlot (0) == c); }
+        { const auto c = click (ui::Sketchpad::Node::option, 2); CHECK (used() == 2 && p.getSlot (1) == c && pad.activeSlot == 1); }
+        click (ui::Sketchpad::Node::past, 1); CHECK (pad.activeSlot == 1); click (ui::Sketchpad::Node::past, 2); CHECK (pad.activeSlot == 0 && used() == 2);
+        p.stopAudition(); block(); p.preview = true; block(); CHECK (p.playingSlot >= 0);     // over the progression too
+        { const auto before = block(); rest(); CHECK (block() == before); click (ui::Sketchpad::Node::option, 1); CHECK (block() > before && used() == 2); }
+    }
+
+    // Delete removes the highlighted chord on each screen, once per press, and is always used up. Other keys are left for the host.
+    {
+        const auto down = [] (ChordShaperEditor& ce, int code, juce::ModifierKeys mods = {}) { return ce.keyPressed (juce::KeyPress (code, mods, 0)); };
+        for (int screen = 0; screen < 3; ++screen) for (int code : { juce::KeyPress::deleteKey, juce::KeyPress::backspaceKey })
+        {
+            ChordShaperProcessor p; p.prepareToPlay (44100, 512); const auto chord = [] (int i) { return diatonicChord (0, 0, i, 0); };
+            for (int i = 0; i < 4; ++i) p.setSlot (i, chord (i));
+            std::unique_ptr<juce::AudioProcessorEditor> e (p.createEditor()); auto* ce = static_cast<ChordShaperEditor*> (e.get());
+            ce->showScreen (screen);
+            const auto used = [&] { int n = 0; for (int i = 0; i < 16; ++i) n += p.getSlot (i).valid() ? 1 : 0; return n; };
+            const auto release = [&] { ce->letGoOfDelete(); };
+            juce::Component& parent = screen == 0 ? ce->getContent() : screen == 1 ? (juce::Component&) ce->getSketchpad() : ce->getRhythmpad();
+            std::vector<ui::Slot*> slots; for (auto* c : parent.getChildren()) if (auto* s = dynamic_cast<ui::Slot*> (c)) slots.push_back (s);
+            CHECK (slots.size() == 16);
+            if (screen == 0) { CHECK (down (*ce, code) && used() == 4); release(); }              // nothing highlighted: nothing removed, still kept from the host
+            const auto now = juce::Time::getCurrentTime();
+            const auto click = [&] (int i) { auto& s = *slots[(size_t) i]; const juce::MouseEvent m (juce::Desktop::getInstance().getMainMouseSource(), { 8, 8 }, juce::ModifierKeys::leftButtonModifier, 1.0f, 0, 0, 0, 0, &s, &s, now, { 8, 8 }, now, 1, false); s.mouseDown (m); s.mouseUp (m); };
+            click (2); CHECK (slots[2]->selected && ! slots[1]->selected);
+            for (int other : { (int) ' ', (int) 'a', (int) juce::KeyPress::returnKey, (int) juce::KeyPress::escapeKey, (int) juce::KeyPress::leftKey, (int) juce::KeyPress::F1Key }) CHECK (! down (*ce, other));
+            CHECK (! down (*ce, 'z', juce::ModifierKeys::ctrlModifier) && used() == 4);
+            CHECK (down (*ce, code, juce::ModifierKeys::ctrlModifier) && used() == 4);
+            CHECK (down (*ce, code) && used() == 3 && ! p.getSlot (2).valid() && p.getSlot (3).valid() && (screen == 2 || ! slots[2]->selected));   // RhythmShaper keeps its place, without a mark
+            CHECK (down (*ce, code) && down (*ce, code) && used() == 3);                          // held down
+            release(); CHECK (down (*ce, code) && used() == (screen == 1 ? 2 : 3));               // ProgressionShaper moves on to the chord before
+            // From wherever the click left the keyboard, the key reaches the editor
+            for (juce::Component* c = slots[0]; c != nullptr; c = c->getParentComponent()) if (c->getWantsKeyboardFocus()) { CHECK (c == &parent); break; }
+        }
     }
 
     // Help: every control has a description, and the button's state is saved with the set
@@ -773,10 +858,10 @@ int main (int argc, char** argv)
         }
         if (argc > 2 && juce::String (argv[2]) == "rhythm")          // out.png rhythm <genre name> <row in the list> [arp] [own] [off]
         {
-            const juce::StringArray more (argv + 3, argc - 3); p.preview = false; p.processBlock (buf, m0); p.setChoice ("type", 3); p.setChoice ("key", 0); p.setChoice ("scale", 1); p.setChoice ("smooth", 1); p.loadProgression (0);
+            const juce::StringArray more (argv + 3, argc - 3); p.preview = false; m0.clear(); p.processBlock (buf, m0); p.setChoice ("type", 3); p.setChoice ("key", 0); p.setChoice ("scale", 1); p.setChoice ("smooth", 1); p.loadProgression (0);
             p.genre = genreNamed (more[0].toStdString()); ce->showRhythmpad (true); auto& pad = ce->getRhythmpad(); ce->refreshNow(); pad.setMode (more.contains ("arp"));
             if (more.contains ("own")) { pad.pick (2); pad.select (1); pad.setScope (true); } pad.pick (more[1].getIntValue()); if (more.contains ("off")) p.setChoice ("rhythm", 0); if (more.contains ("none")) for (int i = 0; i < 16; ++i) p.setSlot (i, {});
-            p.stopAudition(); p.preview = true; for (int i = 0; i < 60; ++i) p.processBlock (buf, m0);
+            p.stopAudition(); p.preview = true; for (int i = 0; i < 60; ++i) { m0.clear(); p.processBlock (buf, m0); }
         }
         ce->refreshNow();
         auto img = e->createComponentSnapshot (e->getLocalBounds(), true, 1.5f);

@@ -15,6 +15,7 @@ Rhythmpad::Rhythmpad (ChordShaperProcessor& p)
       sizes ({ "1/2", "1/4", "1/8", "1/16", "Triplet" }, { help::stepSize }), bars ({ "1 bar", "2 bars" }, { help::patternBars }),
       direction (listOf (theory::arpNames), listOf (help::directions)), octaves ({ "1", "2", "3" }, { help::octaves }), handle (p, false), bassHandle (p, true)
 {
+    setWantsKeyboardFocus (true);
     setOpaque (true);
     for (auto* c : { &mode, &scope, &sizes, &bars, &direction, &octaves }) addAndMakeVisible (c);
     const auto button = [this] (TextButton& b, const char* tip, std::function<void()> click) { b.setTooltip (tip); b.onClick = std::move (click); addAndMakeVisible (b); };
@@ -140,6 +141,14 @@ void Rhythmpad::setMode (bool arp)
 }
 void Rhythmpad::setScope (bool only) { one = only && proc.getSlot (slot).valid(); refresh(); }
 void Rhythmpad::select (int i) { slot = i; one = proc.hasOwnRhythm (i); refresh(); hear (true); }
+void Rhythmpad::removeSelected()
+{
+    if (! proc.getSlot (slot).valid()) return;
+    if (hearing) { hearing = false; proc.stopAudition(); }
+    proc.setSlot (slot, {});
+    one = false;
+    refresh();
+}
 void Rhythmpad::clearAll()
 {
     keep();
@@ -412,7 +421,7 @@ void Rhythmpad::paint (Graphics& g)
         drawBox (g, note.toFloat(), now.well);
         g.setColour (lineColour (moving)); g.drawRect (note.toFloat(), 1.5f);
         g.setColour (now.text); g.setFont (font (15.0f));
-        g.drawText (empty ? "Add chords on the main screen or in ProgressionShaper first." : "Rhythm is off. Chords are held, and your rhythms are kept.", note, Justification::centred, false);
+        g.drawText (empty ? "Add chords in ChordShaper or ProgressionShaper first." : "Rhythm is off. Chords are held, and your rhythms are kept.", note, Justification::centred, false);
     }
 }
 } // namespace ui

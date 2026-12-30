@@ -12,7 +12,7 @@ static Rectangle<float> around (float x, float w, float h) { return { x - w / 2,
 
 Sketchpad::Sketchpad (ChordShaperProcessor& p) : proc (p), handle (p, false), bassHandle (p, true)
 {
-    setOpaque (true);
+    setOpaque (true); setWantsKeyboardFocus (true);
     for (auto* b : { &more, &cut, &play, &sync, &clear }) addAndMakeVisible (b);
     addAndMakeVisible (handle);
     addAndMakeVisible (bassHandle);
@@ -77,6 +77,15 @@ void Sketchpad::select (int slot)
     if (! proc.getSlot (slot).valid()) return;
     activeSlot = slot; page = 0;
     hear (proc.getSlot (slot));
+    rebuild();
+    moveIn (activeAt);
+}
+void Sketchpad::removeSelected()
+{
+    if (! proc.getSlot (activeSlot).valid()) return;                 // the chord before it opens instead
+    if (hearing) { hearing = false; proc.stopAudition(); }
+    proc.setSlot (activeSlot, {});
+    page = 0;
     rebuild();
     moveIn (activeAt);
 }
@@ -150,10 +159,15 @@ void Sketchpad::press (const Node& pressed)
     moveIn (from);
 }
 
-// Plays a chord for a moment. While the progression plays, a new chord is heard when its turn comes instead.
+// A picked chord plays for a moment. While the progression plays, it is heard when its turn comes instead.
 void Sketchpad::hear (const theory::Chord& c)
 {
-    if (proc.playingSlot >= 0) return;
+    if (proc.playingSlot < 0) preview (c);
+    else if (hearing) { hearing = false; proc.stopAudition(); }       // the first click of the double click
+}
+// A clicked chord always plays, over the progression too, like the pads on the main screen.
+void Sketchpad::preview (const theory::Chord& c)
+{
     proc.audition (c);
     hearing = true;
     hearUntil = Time::getMillisecondCounterHiRes() + hearMs;
@@ -170,7 +184,12 @@ const Sketchpad::Node* Sketchpad::nodeAt (Point<int> p) const
 }
 void Sketchpad::mouseDown (const MouseEvent& e)
 {
-    if (const auto* n = nodeAt (e.getPosition())) { held = true; press (*n); }
+    if (const auto* n = nodeAt (e.getPosition()))
+    {
+        held = true; hoverSince = 0;
+        if (e.getNumberOfClicks() == 2) press (*n);
+        else if (e.getNumberOfClicks() < 2) preview (n->chord);          // a third quick click would land on whatever just moved in
+    }
 }
 void Sketchpad::mouseMove (const MouseEvent& e)
 {
@@ -209,7 +228,7 @@ void Sketchpad::tick()
     if (hover >= 0 && hover < (int) nodes.size() && hoverSince > 0 && now - hoverSince > hoverMs)
     {
         hoverSince = 0;
-        if (! proc.hostRunning) hear (nodes[(size_t) hover].chord);   // never over the top of Live
+        if (! proc.hostRunning && proc.playingSlot < 0) preview (nodes[(size_t) hover].chord);   // never over the progression or Live
     }
     if (hearing && ! held && now > hearUntil) { hearing = false; proc.stopAudition(); }
 

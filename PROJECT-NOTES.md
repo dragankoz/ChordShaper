@@ -62,7 +62,9 @@ ChordShaper is Dragan Kocovski's chord-writing plugin, similar in basic function
 
 E1 to B1 do nothing. With "Slots from C1" on (parameter `slotkeys`, off by default, called "16 slot keys" before), the slots are on C1 to D#2 (36 to 51), chords on C3 to B3 (60 to 71) and melody from C4 (72). E2 to B2 do nothing. Both layouts are in `zones` in `PluginProcessor.h`. Until 30 December 2026 the default was slots 1 to 8 on C1 to G1, and sets saved then now use C0 too.
 
-On the plugin's keyboard, slot and chord keys light only when pressed. Notes being played show in green from the first melody key up.
+The editor takes the keyboard when clicked, for the Delete key. It uses up every Delete and Backspace, also with nothing to remove, so they can't delete something in Live. All other keys are passed on (`ChordShaperEditor::keyPressed`).
+
+On the plugin's keyboard, keys you press are coral and the notes being played are a softer green.
 
 ## Code map
 

@@ -47,20 +47,23 @@ If your keyboard doesn't reach C0, turn on "Slots from C1". The slots then start
 ## Light and dark
 ChordShaper follows the light or dark setting of Windows ("Choose your default app mode") or macOS, and changes with it while it is open. There is nothing to set in the plugin.
 
+## Removing a chord
+Click a chord slot on any of the three screens and press Delete (or Backspace). It goes straight away, without asking. While ChordShaper has the keyboard, Delete never reaches Live.
+
 ## ProgressionShaper
-Click ProgressionShaper on the main screen to build a progression one chord at a time.
+Build a progression one chord at a time, on the second tab at the top.
 - The ring on the left sets the first chord. The chords that could follow fan out to the right.
 - Higher is brighter, lower is darker. Further from the middle is more experimental.
-- Rest on a chord to hear it (while Live is stopped), click to add it. Click an earlier chord to see its options again. Later chords stay unless you press "Cut after this".
+- Rest on a chord to hear it (while Live is stopped). Click it to hear it any time, also over the progression. Double-click to pick it. Double-click an earlier chord to see its options again. Later chords stay unless you press "Cut after this".
 - Genre puts a style's usual chords near the middle and marks its likeliest next ones.
-- ProgressionShaper and the main screen share the same 16 slots, so Voicing, Smooth, Strum and the rest apply to both. The top row plays first, then the bottom row.
+- ProgressionShaper and ChordShaper share the same 16 slots, so Voicing, Smooth, Strum and the rest apply to both. The top row plays first, then the bottom row.
 
 ## RhythmShaper
-Click RhythmShaper on the main screen to play the chords as a rhythm or an arp.
+Play the chords as a rhythm or an arp, on the third tab at the top.
 - **Examples** are on the left, and change with the genre. Chords plays whole chords. Arp plays one note at a time: up, down, up-down, down-up, outside in or random, over 1 to 3 octaves. Random makes up a new one.
 - **Draw your own:** click a step to add or remove a hit, drag to the right to tie steps together, and drag the loudness bars. Steps go from 1/2 to 1/16 of a bar, plus triplets, over 1 or 2 bars.
 - **All chords or only one:** a chord with its own rhythm has a dot on its slot.
-- **Rhythm on / off** (also on the main screen) switches between your rhythms and held chords, for playback and for the MIDI you drag out. Nothing is lost when it's off.
+- **Rhythm on / off** (also on the ChordShaper tab) switches between your rhythms and held chords, for playback and for the MIDI you drag out. Nothing is lost when it's off.
 - Slot keys play the rhythm while you hold them, in time with Live when it's running.
 - Practice drums are only heard with Play on this screen, never in your MIDI.
 - Drag clips with a rhythm to a track without ChordShaper on it, or turn off Trigger keys there. Otherwise single low notes play slots.

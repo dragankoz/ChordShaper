@@ -66,24 +66,24 @@ inline const char* const handle    = "Drag chords\nDrag this onto a MIDI track t
 inline const char* const bassHandle = "Drag bass\nDrag this onto a bass track to make a clip of only the root note of each chord, or click it to save a .mid file. It follows the bass row in RhythmShaper while Rhythm is on. Turn off Bass note if you don't want those notes in the chords as well.";
 inline const char* const bassGrip  = "Bass\nDrag from here onto a bass track to make a clip of only this chord's root note.";
 inline const char* const slotEmpty = "Empty slot\nDrag a chord here, or press + on a chord. The slots play from left to right, the top row first.";
-inline const char* const slot      = "Progression slot\nClick the top half to hear it. Drag it to another slot to swap them, or onto a MIDI track to make a clip.";
+inline const char* const slot      = "Progression slot\nClick the top half to hear it. Delete then removes it. Drag it to another slot to swap them, or onto a MIDI track to make a clip.";
 inline const char* const slotShorter = "Shorter\nMakes this chord one bar shorter. Right-click to pick any length, including single beats.";
 inline const char* const slotLonger = "Longer\nMakes this chord one bar longer. Right-click to pick any length, including single beats.";
 inline const char* const slotRemove = "Remove\nEmpties this slot.";
 
 // Sketchpad
 inline const char* const sketchpad = "ProgressionShaper\nBuild a progression one chord at a time. Pick a chord, and the ones that could follow it fan out for you to try.";
-inline const char* const mainScreen = "Main screen\nGoes back to the chord pads. Every screen shares the same slots.";
-inline const char* const genre     = "Genre\nPuts that style's usual chords near the middle and marks its likeliest next ones. Many also add their own extra notes. Progressive house, Dubstep, Trance and other plainer styles use the Chord setting on the main screen.";
+inline const char* const mainScreen = "ChordShaper\nThe chord pads and the settings for how chords sound. All three screens share the same slots.";
+inline const char* const genre     = "Genre\nPuts that style's usual chords near the middle and marks its likeliest next ones. Many also add their own extra notes. Progressive house, Dubstep, Trance and other plainer styles use the Chord setting on the ChordShaper tab.";
 inline const char* const sketchStage = "Chord map\nHigher chords are brighter and lower ones are darker. The further from the middle, the more experimental.";
-inline const char* const sketchRing = "Starting chords\nThe seven chords in your key. Click one to begin on it.";
-inline const char* const sketchOption = "\nRest here to hear it. Click to make it the next chord. Any chords after that stay where they are.";
-inline const char* const sketchChosen = "\nThis is the chord that already comes next. Click to move on to it.";
-inline const char* const sketchPast = "\nClick to go back to this chord and see its options again. The chords after it stay.";
-inline const char* const sketchActive = "\nThe chords to the right are ideas for what could follow this one.";
+inline const char* const sketchRing = "Starting chords\nThe seven chords in your key. Rest on one or click it to hear it. Double-click to begin on it.";
+inline const char* const sketchOption = "\nRest here or click to hear it. Double-click to make it the next chord. Any chords after that stay where they are.";
+inline const char* const sketchChosen = "\nThis is the chord that already comes next. Rest here or click to hear it. Double-click to move on to it.";
+inline const char* const sketchPast = "\nRest here or click to hear it. Double-click to go back to this chord and see its options again. The chords after it stay.";
+inline const char* const sketchActive = "\nRest here or click to hear it. The chords to the right are ideas for what could follow this one.";
 inline const char* const sketchMore = "More ideas\nSwaps the less common and experimental chords for different ones.";
 inline const char* const sketchCut  = "Cut after this\nRemoves every chord after the open one.";
-inline const char* const sketchSlot = "Progression slot\nClick it to open this chord and choose what follows it, using the genre picked above. - and + change its length. Drag it to another slot to swap them.";
+inline const char* const sketchSlot = "Progression slot\nClick it to open this chord and choose what follows it, using the genre picked above. Delete then removes it. - and + change its length. Drag it to another slot to swap them.";
 inline const char* const sketchEmpty = "Empty slot\nThe next chord you pick goes in the first of these. The top row plays first.";
 
 // Rhythmpad
@@ -112,18 +112,18 @@ inline const char* const octaves   = "Octaves\nRepeats the chord one or two octa
 inline const char* const chordRow  = "Chord steps\nClick an empty step to add a hit, or a hit to remove it. Drag to the right to tie steps into one longer note.";
 inline const char* const arpRow    = "Arp steps\nEach hit plays the next note of the arp. Click to add or remove one, and drag to the right to hold it for longer.";
 inline const char* const arpNotes  = "Arp notes\nWhat the arp plays over the selected chord. Higher notes are higher up.";
-inline const char* const bassRow   = "Bass steps\nWhen the bass note plays. Click to add or remove a hit, and drag to the right to tie steps. Needs Bass note on, on the main screen.";
+inline const char* const bassRow   = "Bass steps\nWhen the bass note plays. Click to add or remove a hit, and drag to the right to tie steps. Needs Bass note on, on the ChordShaper tab.";
 inline const char* const loudness  = "Loudness\nHow hard each step is played. Drag up or down, or across several steps.";
 inline const char* const swing     = "Swing\nDelays every second sixteenth for a looser feel. It only works with 1/16 steps.";
 inline const char* const gate      = "Note length\nShorter makes the notes choppier. 100% lets each one run into the next.";
 inline const char* const nudge     = "Nudge\nMoves the whole rhythm one step earlier or later.";
 inline const char* const undo      = "Undo\nTakes back your last change to a rhythm.";
 inline const char* const clearRhythm = "Clear rhythm\nGoes back to held chords, and removes the rhythms of single chords too. Undo brings them back.";
-inline const char* const rhythmSlot = "Progression slot\nClick it to hear this chord with its rhythm, and to give it one of its own. - and + change its length. Drag it to another slot to swap them.";
-inline const char* const rhythmEmpty = "Empty slot\nAdd chords on the main screen or in ProgressionShaper.";
+inline const char* const rhythmSlot = "Progression slot\nClick it to hear this chord with its rhythm, and to give it one of its own. Delete then removes it. - and + change its length. Drag it to another slot to swap them.";
+inline const char* const rhythmEmpty = "Empty slot\nAdd chords in ChordShaper or ProgressionShaper.";
 
 // Keyboard
-inline const char* const keyboard  = "Keyboard\nLights up the keys you press. The notes being played show in green on the melody keys. Click a key to play it.";
+inline const char* const keyboard  = "Keyboard\nLights up the keys you press. The notes being played show in a softer green. Click a key to play it.";
 inline const char* const keySlots  = "Slot keys, {slots}\nEach key plays one progression slot, from 1 to 16. The first eight keys are the top row and the next eight are the bottom row.";
 inline const char* const keyChords = "Chord keys, {chords}\nWhite keys play the seven \"In key\" chords. Black keys play a chord that leads to the white key above, except A#, which leads to chord IV.";
 inline const char* const keyMelody = "Melody keys, {melody} and up\nPlay single notes over your chords. The Melody setting decides whether they're moved to fit.";
