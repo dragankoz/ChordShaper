@@ -117,7 +117,8 @@ inline const std::vector<Genre>& genres()
 {
     static const std::vector<Genre> g {
         { "Any genre", "", 0, plainStyle, { "", "" } },
-        { "Progressive house", "progressive house", 1, plainStyle, { "0 7 9m 5, 0 5 7, 0 5 7 9m, 0 4m 9m 5, 0 2m 9m 5, 0 4m 5", "0m 8 3 10, 0m 3 8 10, 0m 10 8, 0m 8 10, 0m 3 10, 3 10 8, 0m 5m 8 10, 0m 8 7m" }, true },
+        { "Progressive house", "progressive house", 1, plainStyle, { "0 5, 0 7m 5, 0 7 0 5, 9m 2, 9m 7 5", "0m 5, 0m 10 5, 0m 10 5m, 0m 10 8, 0m 5m 8, 0m 8 5m, 0m 10 3, 0m 7m 8 3, 0m 8 3 7m, 0m 10 5m 8, 0m 10 7m" }, true },   // John Digweed, Nick Muir, Sasha, Guy J
+        { "EDM progressive", "EDM progressive house", 1, plainStyle, { "0 7 9m 5, 0 5 7, 0 5 7 9m, 0 4m 9m 5, 0 2m 9m 5, 0 4m 5", "0m 8 3 10, 0m 3 8 10, 0m 10 8, 0m 8 10, 0m 3 10, 3 10 8, 0m 5m 8 10, 0m 8 7m" }, true },
         { "Tech house", "tech house", 1, sevenStyle, { "9m 7, 9m 4m, 9m 2m 4m, 9m 5 7, 2m 5 9m", "0m 10, 0m 5m, 0m 7m, 0m 5m 7m, 0m 8 10, 0m 10 5m, 0m 8 5m, 0m 1" }, true },
         { "Dubstep", "dubstep", 1, plainStyle, { "9m 5 7, 9m 7, 9m 5 0 7, 0 10 8", "0m 8 10, 0m 10, 0m 10 8, 0m 8 3 10, 0m 3 10, 0m 5m, 0m 1, 0m 8 7" }, true },
         { "Melodic dubstep", "melodic dubstep", 1, plainStyle, { "5 7 9m 0, 0 7 9m 5, 0 5 7 9m, 0 7 5", "8 10 0m 3, 0m 8 3 10, 0m 10 8, 0m 8 5m, 0m 5m 8 10, 10 5m 7m 8, 0m 3 10 5" }, true },

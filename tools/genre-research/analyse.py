@@ -6,7 +6,7 @@ import gzip,json,collections,sys,re
 C=collections.Counter
 A='above-and-beyond'
 T={
-'Progressive house':{
+'EDM progressive':{
  'deadmau5':'there-might-be-coffee jaded october finished-symphony right-this-second faxing-berlin imaginary-friends slip your-ad-here all-i-have avaritia brazil saved suckfest9001 suite-03 arguru clockwork alone-with-you snowcone monophobia ghosts-n-stuff i-remember strobe some-chords maths the-veldt hypnocurrency raise-your-weapon---madeon-remix',
  'deadmau5-and-kaskade':'*','deadmau5-and-wolfgang-gartner':'*','deadmau5---wolfgang-gartner':'*','eric-prydz':'pjanoo generate tether-ft-chvrches opus','kaskade':'*','sasha':'xpander',
  A:'you-got-to-go sun-and-moon sun-in-your-eyes tightrope-feat-marty-longstaff always',A+'-feat-alex-vargas':'*','axwell':'*','axwell-and-ingrosso':'*','sebastian-ingrosso-and-alesso':'*','sebastian-ingrosso-and-tommy-trash':'*','steve-angello':'*','swedish-house-mafia':'*',

@@ -41,7 +41,7 @@ ChordShaper is Dragan Kocovski's chord-writing plugin, similar in basic function
 - **Voicings:** Close, Open, Drop 2, Spread, Shell, plus inversions, octave and an added bass note
 - **Smooth:** picks the inversion closest to the previous chord. It overrides the Inversion setting.
 - **Feel:** strum (0 to 80 ms) and humanise
-- **Sketchpad:** a second screen where the chords that could follow fan out from the one you picked. Brighter is higher, darker is lower, experimental is further out. 26 genres plus "Any genre", 18 of them electronic
+- **Sketchpad:** a second screen where the chords that could follow fan out from the one you picked. Brighter is higher, darker is lower, experimental is further out. 27 genres plus "Any genre", 19 of them electronic
 - **Progression:** 16 slots in two rows, 11 ready-made progressions, follows Live or plays by itself. Each slot is two buttons: the top half plays the chord, the bottom half has - and + to change its length by one bar (right-click for any length)
 - **Melody notes:** as played, or snapped to the scale, pentatonic or current chord
 - **Detect key:** listens, then lists the likeliest keys

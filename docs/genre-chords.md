@@ -18,7 +18,8 @@ The charts are licensed CC BY-NC-SA 3.0 (non-commercial). They are not in this r
 
 | Genre | Tracks | Evidence |
 |---|---|---|
-| Progressive house | 144 | Strong. deadmau5, Eric Prydz, Above & Beyond, plus a lot of festival-style tracks (Avicii, Alesso, Hardwell) |
+| Progressive house | 1 | Fair to thin. The John Digweed and Nick Muir kind. One chart (Sasha's Xpander) and 14 Chordify readings, listed below |
+| EDM progressive | 144 | Strong. deadmau5 is 28 of them. The rest is mainly Avicii, Mat Zo, Zedd, Alesso, Audien, Arty, Hardwell, Above & Beyond and Eric Prydz |
 | Future bass | 81 | Strong |
 | Trance | 64 | Strong |
 | Melodic dubstep | 61 | Strong |
@@ -37,11 +38,33 @@ The charts are licensed CC BY-NC-SA 3.0 (non-commercial). They are not in this r
 | UK garage | 3 | Not enough. Two more tracks added from other sites |
 | Dub techno | 0 | None. Left as it was |
 
-Major-key loops are weaker than minor ones for tech house, dubstep, drum & bass, liquid and hardstyle, which have six major-key tracks or fewer each. For tech house, dubstep and drum & bass, most of the major loops are the minor findings respelled from the relative major (C major for A minor).
+Major-key loops are weaker than minor ones for progressive house, tech house, dubstep, drum & bass, liquid and hardstyle, which have six major-key tracks or fewer each. For tech house, dubstep and drum & bass, most of the major loops are the minor findings respelled from the relative major (C major for A minor).
 
 ## What the tracks showed, and what changed
 
-**Progressive house** (102 of 144 tracks in minor). Containing each loop: `0m 8 10` 29 tracks, `0m 10 8` 24, `0m 3 10` 19, `3 10 8` 14, `0m 8 7m` 9, `0m 3 8 10` 7, `0m 8 3 10` 6. Three loops that turned up in two tracks or fewer were removed. 79% of chords are plain triads and 5% have an added 9th, so the genre no longer forces an added 9th on every chord.
+**Progressive house** (the Bedrock kind). None of the 144 charts filed under progressive house is by John Digweed or Nick Muir, and only Xpander comes from that scene, so the style has its own entry and those charts became EDM progressive. Readings, written from the minor home chord where there is one:
+
+| Track | Reading |
+|---|---|
+| Bedrock, [Heaven Scent](https://chordify.net/chords/bedrock-songs/heaven-scent-chords) | `0m 10 5m`, sometimes heard as `3` |
+| Bedrock, [Heaven Scent (Marsh Remix)](https://chordify.net/chords/bedrock-heaven-scent-marsh-remix-obsessive-progressive) | `8 0m 10` |
+| Sasha, [Xpander](https://www.hooktheory.com/theorytab/view/sasha/xpander) (chart) | `8 5m 0m` |
+| Young American Primitive, [These Waves (Digweed & Sasha Mix)](https://chordify.net/chords/young-american-primitive-songs/these-waves-chords) | `0m 5` |
+| Guy J, [Lamur](https://chordify.net/chords/guy-j-songs/lamur-am-mix-chords) | `8 0m 5m` |
+| Guy J, [Nirvana](https://chordify.net/chords/guy-j-songs/nirvana-chords) | `0m 10 3`, `0m 7m 3` |
+| Guy J, [Lost & Found](https://chordify.net/chords/guy-j-songs/lost-found-original-mix-chords) | `0m 10 5`, or `0 7m 5` from the major chord |
+| Guy J, [Dizzy Moments](https://chordify.net/chords/guy-j-songs/dizzy-moments-chords) | `5m 8 0m 10` |
+| Guy J, [Airborne](https://chordify.net/chords/guy-j-songs/airborne-chords) | `0m 5` |
+| Guy J, [Pathos](https://chordify.net/chords/guy-j-songs/pathos-original-mix-chords) | `10 7m`, then home, major or minor |
+| Guy J, [Once in a Blue Moon](https://chordify.net/chords/guy-j-songs/once-in-a-blue-moon-chords) | `5 0 7 0` (major) |
+| Way Out West, [Mindcircus](https://chordify.net/chords/way-out-west-songs/mindcircus-chords) | `0m 7m 8 3` |
+| Way Out West, [Killa](https://chordify.net/chords/way-out-west-songs/killa-chords) | `8 3 7m 0m` |
+| Way Out West, [Tuesday Maybe (Guy J Remix)](https://chordify.net/chords/way-out-west-songs/tuesday-maybe-guy-j-remix-chords) | `0m 5` |
+| Way Out West, [The Gift](https://chordify.net/chords/way-out-west-songs/the-gift-chords) | `0 5` (major) |
+
+Two more could not be turned into a clear loop (Guy J's Save Me, Way Out West's The Fall). The tracks stay on the home chord for long stretches and use two or three others. The clearest difference from the EDM kind is the major IV over a minor home chord (Am to D, the Dorian sound), read in 4 of the 15. Guy J and Way Out West are most of this list, so it leans on them.
+
+**EDM progressive** (102 of 144 tracks in minor). Containing each loop: `0m 8 10` 29 tracks, `0m 10 8` 24, `0m 3 10` 19, `3 10 8` 14, `0m 8 7m` 9, `0m 3 8 10` 7, `0m 8 3 10` 6. Three loops that turned up in two tracks or fewer were removed. 79% of chords are plain triads and 5% have an added 9th, so the genre no longer forces an added 9th on every chord.
 
 **Dubstep** (41 of 46 in minor). `0m 10` 21 tracks, `0m 8 10` 14, `0m 5m` 10, `0m 10 8` 8, `0m 3 10` 7, `0m 1` 4. Loops with a tritone minor chord (`0m 6m`), a diminished ii, or `0m 10 8 7` were in none and were removed. The semitone move `0m 1` is real but less common than assumed. 86% triads.
 
