@@ -96,10 +96,12 @@ void ChordShaperProcessor::audition (const theory::Chord& c) { if (c.valid()) pu
 void ChordShaperProcessor::stopAudition()                    { push ({ Command::chordOff, 0, 0 }); }
 void ChordShaperProcessor::pressKey (int note, bool down)    { push ({ down ? Command::keyOn : Command::keyOff, 0, note }); }
 
-void ChordShaperProcessor::stepBars (int slot)
+int ChordShaperProcessor::steppedBeats (int slot, int direction) const
 {
-    const int perBar = getBeatsPerBar(), next = getBeats (slot) / perBar + 1;      // part bars go up to the next whole bar
-    setBeats (slot, (next > maxBars() ? 1 : next) * perBar);
+    // A length that isn't a whole number of bars goes to the nearest whole bar in that direction.
+    const int now = getBeats (slot), perBar = getBeatsPerBar();
+    const int bars = direction > 0 ? now / perBar + 1 : (now + perBar - 1) / perBar - 1;
+    return bars < 1 || bars > maxBars() ? now : bars * perBar;
 }
 
 void ChordShaperProcessor::loadProgression (int index)

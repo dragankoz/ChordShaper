@@ -53,7 +53,7 @@ public:
     void setBeats (int i, int b) { beats[(size_t) i] = juce::jlimit (1, 32, b); slotsChanged(); }
     int  getBeatsPerBar() const { return beatsPerBar.load(); }               // from the host's time signature
     int  maxBars() const { return 32 / getBeatsPerBar() < 8 ? 32 / getBeatsPerBar() : 8; }
-    void stepBars (int slot);                                               // one bar longer, then back to one bar
+    int  steppedBeats (int slot, int direction) const;                      // one bar longer (1) or shorter (-1), or unchanged at the limit
     void loadProgression (int index);
 
     std::atomic<bool> preview { false }, listening { false };

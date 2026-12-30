@@ -85,6 +85,8 @@ struct Slot : juce::Component, juce::DragAndDropTarget, HelpArea
     void mouseMove (const juce::MouseEvent&) override { repaint(); }
     void mouseExit (const juce::MouseEvent&) override { repaint(); }
     juce::Rectangle<int> lengthArea() const { return getLocalBounds().withTrimmedTop (getHeight() / 2); }   // the rest plays the chord
+    juce::Rectangle<int> minusArea() const { return lengthArea().withWidth (getWidth() / 2); }
+    juce::Rectangle<int> plusArea() const { return lengthArea().withTrimmedLeft (getWidth() / 2); }
     juce::String lengthText (int beats) const;
     void showLengths();
     ChordShaperProcessor& proc; const int index; bool over = false, pressed = false;

@@ -201,7 +201,7 @@ Slot::Slot (ChordShaperProcessor& p, int i) : proc (p), index (i) {}
 String Slot::helpAt (Point<int> p) const
 {
     return ! proc.getSlot (index).valid() ? help::slotEmpty : removeArea().contains (p) ? help::slotRemove
-         : lengthArea().contains (p) ? help::slotLength : help::slot;
+         : minusArea().contains (p) ? help::slotShorter : plusArea().contains (p) ? help::slotLonger : help::slot;
 }
 void Slot::paint (Graphics& g)
 {
@@ -216,7 +216,7 @@ void Slot::paint (Graphics& g)
     }
     else
     {
-        // Two tones, two buttons: the top half plays the chord, the bottom half sets its length.
+        // Two tones, two buttons: the top half plays the chord, the bottom half has - and + for its length.
         const auto bottom = lengthArea(), top = getLocalBounds().withBottom (bottom.getY());
         const auto mouse = getMouseXYRelative();
         const auto half = [&] (Rectangle<int> area, Colour colour)
@@ -227,7 +227,8 @@ void Slot::paint (Graphics& g)
             g.fillRoundedRectangle (r, 6);
         };
         half (top, light ? accent : line);
-        half (bottom, panel);
+        half (minusArea(), panel);
+        half (plusArea(), panel);
 
         g.setColour (light ? ink : text);
         drawChordName (g, String::fromUTF8 (theory::chordName (c).c_str()), top.toFloat().withTrimmedLeft (12).withTrimmedRight (26), 21.0f);
@@ -237,10 +238,17 @@ void Slot::paint (Graphics& g)
 
         g.setColour (text);
         g.setFont (font (15.0f));
-        g.drawText (lengthText (proc.getBeats (index)), bottom.withTrimmedLeft (12), Justification::centredLeft, false);
-        const auto plus = bottom.withLeft (removeArea().getX()).toFloat();
-        g.setColour (dim);
-        g.fillRect (plus.withSizeKeepingCentre (9, 1.6f)); g.fillRect (plus.withSizeKeepingCentre (1.6f, 9));
+        const int beats = proc.getBeats (index);
+        g.drawText (lengthText (beats), bottom, Justification::centred, false);
+        const auto sign = [&] (Rectangle<int> area, int direction)
+        {
+            const auto a = area.toFloat();
+            g.setColour (text.withAlpha (proc.steppedBeats (index, direction) == beats ? 0.25f : 1.0f));   // faint at the limit
+            g.fillRect (a.withSizeKeepingCentre (10, 1.8f));
+            if (direction > 0) g.fillRect (a.withSizeKeepingCentre (1.8f, 10));
+        };
+        sign (bottom.withWidth (26), -1);
+        sign (bottom.withLeft (removeArea().getX()), 1);
     }
     if (over) { g.setColour (accent); g.drawRoundedRectangle (r.reduced (1), 6, 2); }
 }
@@ -269,7 +277,7 @@ void Slot::mouseDown (const MouseEvent& e)
     if (removeArea().contains (e.getPosition())) { proc.setSlot (index, {}); repaint(); return; }
     if (lengthArea().contains (e.getPosition()))
     {
-        if (e.mods.isPopupMenu()) showLengths(); else { proc.stepBars (index); repaint(); }
+        if (e.mods.isPopupMenu()) showLengths(); else { proc.setBeats (index, proc.steppedBeats (index, plusArea().contains (e.getPosition()) ? 1 : -1)); repaint(); }
         return;
     }
     pressed = true; proc.audition (c); repaint();
