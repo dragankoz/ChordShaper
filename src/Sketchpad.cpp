@@ -44,7 +44,9 @@ void Sketchpad::visibilityChanged()
     held = false; hover = -1;
     if (! isVisible()) { stopTimer(); return; }
     const auto used = filled();
+    page = 0;
     if (activeSlot < 0 || ! proc.getSlot (activeSlot).valid()) activeSlot = used.empty() ? -1 : used.back();
+    if ((int) used.size() == proc.numSlots && activeSlot == used.back()) activeSlot = used.front();   // nothing can follow the last of 16
     rebuild();
     moveIn (activeAt);
 }

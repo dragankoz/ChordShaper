@@ -235,6 +235,8 @@ void Slot::paint (Graphics& g)
             g.fillRoundedRectangle (r, 6);
         };
         half (top, light ? accent : line);
+        const auto words = bottom.withTrimmedLeft (minusArea().getWidth()).withTrimmedRight (plusArea().getWidth());
+        if (! words.isEmpty()) half (words, panel);
         half (minusArea(), panel);
         half (plusArea(), panel);
 
@@ -284,9 +286,10 @@ void Slot::mouseDown (const MouseEvent& e)
     const auto c = proc.getSlot (index);
     if (! c.valid()) return;
     if (removeArea().contains (e.getPosition())) { proc.setSlot (index, {}); repaint(); return; }
-    if (lengthArea().contains (e.getPosition()))
+    const bool longer = plusArea().contains (e.getPosition()), sized = longer || minusArea().contains (e.getPosition());
+    if (sized || (e.mods.isPopupMenu() && lengthArea().contains (e.getPosition())))
     {
-        if (e.mods.isPopupMenu()) showLengths(); else { proc.setBeats (index, proc.steppedBeats (index, plusArea().contains (e.getPosition()) ? 1 : -1)); repaint(); }
+        if (e.mods.isPopupMenu()) showLengths(); else { proc.setBeats (index, proc.steppedBeats (index, longer ? 1 : -1)); repaint(); }
         return;
     }
     pressed = true;
