@@ -66,8 +66,9 @@ struct Pad : juce::Component, HelpArea
     void mouseEnter (const juce::MouseEvent&) override { repaint(); }
     void mouseExit (const juce::MouseEvent&) override { repaint(); }
     juce::Rectangle<int> addArea() const { return getLocalBounds().removeFromRight (30).removeFromTop (30); }
+    juce::Rectangle<int> bassArea() const { return getLocalBounds().removeFromRight (42).removeFromBottom (28).reduced (4); }   // drag from here for the bass note alone
     ChordShaperProcessor& proc; const int row, degree;
-    theory::Chord chord; juce::String name, label; bool lit = false, pressed = false;
+    theory::Chord chord; juce::String name, label; bool lit = false, pressed = false, bassOnly = false;
 };
 
 struct Slot : juce::Component, juce::DragAndDropTarget, HelpArea
@@ -78,11 +79,12 @@ struct Slot : juce::Component, juce::DragAndDropTarget, HelpArea
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
-    bool isInterestedInDragSource (const SourceDetails&) override { return true; }
+    bool isInterestedInDragSource (const SourceDetails& d) override { return ! d.description.toString().startsWith ("bass"); }
     void itemDragEnter (const SourceDetails&) override { over = true; repaint(); }
     void itemDragExit (const SourceDetails&) override { over = false; repaint(); }
     void itemDropped (const SourceDetails&) override;
     juce::Rectangle<int> removeArea() const { return compact ? juce::Rectangle<int>() : getLocalBounds().removeFromRight (26).removeFromTop (getHeight() / 2); }
+    juce::Rectangle<int> bassArea() const { return { getWidth() - (compact ? 37 : 60), 3, 34, getHeight() / 2 - 5 }; }          // drag from here for the bass note alone
     void mouseMove (const juce::MouseEvent&) override { repaint(); }
     void mouseExit (const juce::MouseEvent&) override { repaint(); }
     juce::Rectangle<int> lengthArea() const { return getLocalBounds().withTrimmedTop (getHeight() / 2); }   // the rest plays the chord
@@ -90,19 +92,19 @@ struct Slot : juce::Component, juce::DragAndDropTarget, HelpArea
     juce::Rectangle<int> plusArea() const { return lengthArea().withTrimmedLeft (compact ? getWidth() - 24 : getWidth() / 2); }
     juce::String lengthText (int beats) const;
     void showLengths();
-    ChordShaperProcessor& proc; const int index; const bool compact; bool over = false, pressed = false, selected = false;
+    ChordShaperProcessor& proc; const int index; const bool compact; bool over = false, pressed = false, selected = false, bassOnly = false;
     std::function<void()> onSelect;                                // Sketchpad: a click opens the chord instead of only playing it
 };
 
 struct DragHandle : juce::Component, juce::SettableTooltipClient
 {
-    explicit DragHandle (ChordShaperProcessor&);
+    DragHandle (ChordShaperProcessor&, bool bassOnly);
     void paint (juce::Graphics&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
     bool ready() const;
     juce::File writeFile() const;
-    ChordShaperProcessor& proc; bool dragging = false;
+    ChordShaperProcessor& proc; const bool bassOnly; bool dragging = false;
     std::unique_ptr<juce::FileChooser> chooser;
 };
 
@@ -186,7 +188,7 @@ struct Sketchpad : juce::Component, HelpArea, private juce::Timer
     std::vector<Node> nodes;
     juce::TextButton more { "More ideas" }, cut { "Cut after this" }, play { "Play" }, sync { "Follow Live" }, clear { "Clear" };
     juce::OwnedArray<Slot> slots;
-    DragHandle handle;
+    DragHandle handle, bassHandle;
     int activeSlot = -1, page = 0;
     bool full = false;                                             // the open chord is in the last slot, so nothing can follow
 
@@ -252,7 +254,7 @@ private:
     ui::Segments type, voicing, inversion, octave;
     juce::OwnedArray<ui::Pad> pads;
     juce::OwnedArray<ui::Slot> slots;
-    ui::DragHandle handle;
+    ui::DragHandle handle, bassHandle;
     ui::Keyboard keyboard;
     ui::MelodyPanel melodyPanel;
     ui::Sketchpad sketchpad;

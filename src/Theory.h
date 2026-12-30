@@ -337,15 +337,18 @@ inline Notes voiceUpper (const Chord& c, const VoicingOptions& o, const Notes& p
     return best;
 }
 
+// The chord's root, below its other notes. This is the note the Bass note button adds.
+inline int bassNote (const Notes& upper, const Chord& c, const VoicingOptions& o)
+{
+    int b = mod12 (c.root) + 36 + 12 * o.octave;               // C1..B1
+    while (! upper.empty() && b >= upper.front()) b -= 12;
+    return b;
+}
+
 inline Notes withBass (Notes upper, const Chord& c, const VoicingOptions& o)
 {
     if (upper.empty()) return upper;
-    if (o.bass)
-    {
-        int b = mod12 (c.root) + 36 + 12 * o.octave;           // C1..B1
-        while (b >= upper.front()) b -= 12;
-        upper.insert (upper.begin(), b);
-    }
+    if (o.bass) upper.insert (upper.begin(), bassNote (upper, c, o));
     Notes out;
     for (int n : upper) if (n >= 0 && n <= 127) out.push_back (n);
     return out;

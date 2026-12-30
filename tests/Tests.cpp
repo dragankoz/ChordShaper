@@ -333,6 +333,57 @@ int main (int argc, char** argv)
         juce::AudioProcessor::copyXmlToBinary (*xml, mb); q.setStateInformation (mb.getData(), (int) mb.getSize()); CHECK (q.choice ("slotkeys") == 0);
     }
 
+    // Bass alone: the root of each chord, the same notes the Bass note button adds, whether or not it is on
+    {
+        ChordShaperProcessor p; p.prepareToPlay (44100, 512); p.loadProgression (0); p.setBeats (1, 8);
+        struct N { int note; double on, off; bool operator== (const N& o) const { return note == o.note && on == o.on && off == o.off; } };
+        const auto read = [] (const juce::MidiFile& f) { std::vector<N> r; for (auto* e : *f.getTrack (0)) if (e->message.isNoteOn()) r.push_back ({ e->message.getNoteNumber(), e->message.getTimeStamp(), e->noteOffObject->message.getTimeStamp() }); return r; };
+        const auto lowest = [&] (const juce::MidiFile& f) { std::map<double, N> m; for (auto& n : read (f)) { auto [it, isNew] = m.insert ({ n.on, n }); if (! isNew && n.note < it->second.note) it->second = n; } std::vector<N> r; for (auto& x : m) r.push_back (x.second); return r; };
+        p.setSlot (5, gridChord (1, 0, 0, 3, 2)); p.setSlot (9, diatonicChord (6, 2, 6, 3));      // gaps between chords close up
+        for (int oct : { 0, 1, 2, 3, 4 }) for (int voicing = 0; voicing < 5; ++voicing) for (int smooth : { 0, 1 })
+        {
+            p.setChoice ("octave", oct); p.setChoice ("voicing", voicing); p.setChoice ("smooth", smooth); p.setChoice ("bass", 1);
+            const auto want = lowest (p.createMidiFile()), slot = lowest (p.createSlotMidiFile (1)), pad = lowest (p.createMidiFile (p.getSlot (2), 4));
+            CHECK (want.size() == 6);
+            for (int bass : { 1, 0 })
+            {
+                p.setChoice ("bass", bass);
+                CHECK (read (p.createBassMidiFile()) == want && read (p.createSlotBassMidiFile (1)) == slot && read (p.createBassMidiFile (p.getSlot (2), 4)) == pad);
+                CHECK (p.createBassMidiFile().getTrack (0)->getEndTime() == p.createMidiFile().getTrack (0)->getEndTime());
+            }
+        }
+        for (int i = 0, k = 0; i < 16; ++i) if (p.getSlot (i).valid()) CHECK (read (p.createBassMidiFile())[(size_t) k++].note % 12 == p.getSlot (i).root);
+
+        // what each drag hands to Live
+        std::unique_ptr<juce::AudioProcessorEditor> e (p.createEditor()); auto* ce = static_cast<ChordShaperEditor*> (e.get());
+        const auto dropped = [&] (juce::String description)
+        {
+            juce::StringArray files; bool move = true; std::vector<N> r;
+            if (! ce->shouldDropFilesWhenDraggedExternally ({ description, nullptr, {} }, files, move)) return r;
+            CHECK (files.size() == 1 && ! move && juce::File (files[0]).getFileName().startsWith ("Bass-") == description.startsWith ("bass"));
+            juce::FileInputStream in (juce::File { files[0] }); juce::MidiFile f; CHECK (f.readFrom (in)); return read (f);
+        };
+        p.setChoice ("bass", 0);
+        CHECK (dropped ("bassslot:1") == read (p.createSlotBassMidiFile (1)) && dropped ("bassslot:1").size() == 1 && dropped ("slot:1").size() == 3);
+        const auto packed = juce::String ((juce::int64) p.getSlot (2).pack());
+        CHECK (dropped ("basspad:" + packed).size() == 1 && dropped ("pad:" + packed).size() == 3 && dropped ("bassslot:8").empty());
+
+        // both handles, and the Bass corner of slots and pads
+        int handles = 0, slots = 0, pads = 0;
+        for (auto* c : ce->getContent().getChildren())
+        {
+            if (auto* h = dynamic_cast<ui::DragHandle*> (c)) { ++handles; const auto f = h->writeFile(); CHECK (f.existsAsFile() && f.getFileName().startsWith ("Bass-") == h->bassOnly); }
+            if (auto* s = dynamic_cast<ui::Slot*> (c); s != nullptr && s->index == 1)
+            {
+                ++slots; CHECK (! s->bassArea().intersects (s->removeArea()) && ! s->bassArea().intersects (s->lengthArea()) && s->helpAt (s->bassArea().getCentre()) == help::bassGrip);
+                CHECK (! s->isInterestedInDragSource ({ "bassslot:0", nullptr, {} }) && s->isInterestedInDragSource ({ "slot:0", nullptr, {} }));
+            }
+            if (auto* d = dynamic_cast<ui::Pad*> (c)) { ++pads; CHECK (! d->bassArea().intersects (d->addArea()) && d->helpAt (d->bassArea().getCentre()) == help::bassGrip); }
+        }
+        CHECK (handles == 2 && slots == 1 && pads == 21);
+        for (auto* s : ce->getSketchpad().slots) CHECK (s->getWidth() > 0 && ! s->bassArea().intersects (s->lengthArea()));
+    }
+
     // Sketchpad on screen: picking, going back, cutting, gaps, a full progression, genres
     {
         ChordShaperProcessor p; p.prepareToPlay (44100, 512);

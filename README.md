@@ -22,7 +22,9 @@ Click Help at the top right, then point at anything to see what it does. Click i
 Monitor In mutes clips on that track. If you drag chords onto the synth's track to play them from a clip, set Monitor back to Auto.
 
 ## Drag chords into Live
-- "Drag MIDI to track" makes a clip of the whole progression. You can also drag a single pad or slot.
+- "Drag chords" makes a clip of the whole progression. You can also drag a single pad or slot.
+- "Drag bass" makes a clip of only the root note of each chord, for a separate bass track. For one chord, point at a pad or slot and drag from the "Bass" corner that appears.
+- To keep the bass out of the chord clips, turn Bass note off. "Drag bass" still works.
 - Drop it on your synth's track, or on the ChordShaper track itself. Chords in a clip are played as written there and don't trigger other chords.
 
 ## Keys

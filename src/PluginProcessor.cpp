@@ -192,6 +192,28 @@ MidiFile ChordShaperProcessor::createSlotMidiFile (int slot) const
     return writeMidi ({ { theory::withBass (voiceSlots()[(size_t) slot], c, voicingOptions()), getBeats (slot) } }, String (theory::chordName (c)));
 }
 
+MidiFile ChordShaperProcessor::createBassMidiFile() const
+{
+    std::vector<Step> steps;
+    const auto voiced = voiceSlots();
+    for (int i = 0; i < numSlots; ++i)
+        if (const auto c = getSlot (i); c.valid())
+            steps.push_back ({ { theory::bassNote (voiced[(size_t) i], c, voicingOptions()) }, getBeats (i) });
+    return writeMidi (steps, "Bass " + progressionName());
+}
+
+MidiFile ChordShaperProcessor::createBassMidiFile (const theory::Chord& c, int numBeats) const
+{
+    const auto o = voicingOptions();
+    return writeMidi ({ { { theory::bassNote (theory::voiceUpper (c, o, {}), c, o) }, numBeats } }, "Bass " + String (theory::chordName (c)));
+}
+
+MidiFile ChordShaperProcessor::createSlotBassMidiFile (int slot) const
+{
+    const auto c = getSlot (slot);
+    return writeMidi ({ { { theory::bassNote (voiceSlots()[(size_t) slot], c, voicingOptions()) }, getBeats (slot) } }, "Bass " + String (theory::chordName (c)));
+}
+
 //============================================================================== melody
 void ChordShaperProcessor::startCapture()
 {

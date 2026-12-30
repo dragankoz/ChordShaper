@@ -73,6 +73,10 @@ public:
     juce::MidiFile createMidiFile() const;                                  // the whole progression
     juce::MidiFile createMidiFile (const theory::Chord&, int beats) const;  // one chord
     juce::MidiFile createSlotMidiFile (int slot) const;                     // one slot, voiced as in the progression
+    // Only each chord's root, for a separate bass track. The same whether or not the Bass note button is on.
+    juce::MidiFile createBassMidiFile() const;
+    juce::MidiFile createBassMidiFile (const theory::Chord&, int beats) const;
+    juce::MidiFile createSlotBassMidiFile (int slot) const;
     juce::String progressionName() const;
     theory::VoicingOptions voicingOptions() const;
     std::array<theory::Notes, numSlots> voiceSlots() const;
