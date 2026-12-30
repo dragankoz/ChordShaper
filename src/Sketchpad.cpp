@@ -341,7 +341,7 @@ void Sketchpad::paint (Graphics& g)
     struct Band { int y, h; uint32 colour; String label; bool low; };
     const Band bands[] { { 62, 40, 0xff34505c, "Brighter, experimental", false },
                          { 102, 60, 0xff2b434e, any ? "Brighter, colourful" : "Brighter, less common", false },
-                         { 162, 182, 0xff233640, any ? String ("In key") : "Common in " + String (genre.say), false },
+                         { 162, 182, 0xff233640, any ? String ("In key") : ringOn ? String ("Most common") : "Common in " + String (genre.say), false }   /* the circle needs the room */,
                          { 344, 60, 0xff1b2b33, any ? "Darker, colourful" : "Darker, less common", true },
                          { 404, 40, 0xff142128, "Darker, experimental", true } };
     for (auto& b : bands)
