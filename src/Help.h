@@ -81,7 +81,7 @@ inline const char* const sketchPast = "\nClick to go back to this chord and see 
 inline const char* const sketchActive = "\nThe chords to the right are ideas for what could follow this one.";
 inline const char* const sketchMore = "More ideas\nSwaps the less common and experimental chords for different ones.";
 inline const char* const sketchCut  = "Cut after this\nRemoves every chord after the open one.";
-inline const char* const sketchSlot = "Progression slot\nClick the top half to open this chord and see what could follow it. Drag it to another slot to swap them.";
+inline const char* const sketchSlot = "Progression slot\nClick it to open this chord and choose what follows it, using the genre picked above. - and + change its length. Drag it to another slot to swap them.";
 inline const char* const sketchEmpty = "Empty slot\nThe next chord you pick goes in the first of these. The top row plays first.";
 
 // Keyboard

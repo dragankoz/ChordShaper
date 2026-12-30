@@ -371,6 +371,31 @@ int main (int argc, char** argv)
         ce->showMelody (true); CHECK (! pad.isVisible() && ce->getMelodyPanel().isVisible()); ce->showSketchpad (true); CHECK (! ce->getMelodyPanel().isVisible());
         ce->showSketchpad (false); CHECK (! p.showSketchpad);
 
+        // A sequence made on the main screen: real clicks on its slots open each chord, with ideas from the chosen genre
+        ce->showSketchpad (false); p.setChoice ("key", 9); p.setChoice ("scale", 1); p.setChoice ("type", 0); p.genre = genreNamed ("Tech house");
+        for (int i = 0; i < 16; ++i) { p.setSlot (i, i < 4 ? diatonicChord (9,1,(i * 5) % 7,0) : Chord()); p.setBeats (i, 4); }
+        pad.activeSlot = -1; ce->showSketchpad (true); CHECK (pad.activeSlot == 3);
+        const auto clickSlot = [&] (int index, int x, int y)
+        {
+            auto* s = pad.slots[index]; const juce::Point<float> at ((float) x, (float) y); const auto now = juce::Time::getCurrentTime();
+            const juce::MouseEvent ev (juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys::leftButtonModifier, 1.0f, 0, 0, 0, 0, s, s, now, at, now, 1, false);
+            s->mouseDown (ev); s->mouseUp (ev); pad.tick();
+        };
+        for (int y : { 2, 21, 23, 42 }) for (int i : { 2, 0, 1 })                 // the name, and the length beneath it
+        {
+            clickSlot (i, 40, y); CHECK (pad.activeSlot == i && p.getBeats (i) == 4 && pad.slots[i]->selected);
+            const auto want = suggestChords (p.getSlot (i), p.getSlot (i + 1), 3 - i, p.sketchSettings(), 0); int options = 0, same = 0;
+            for (auto& n : pad.nodes) if (n.kind == N::option) { ++options; for (auto& w : want) same += w.chord == n.chord && juce::String (w.why) == n.why; }
+            CHECK (options == (int) want.size() && same == options);
+        }
+        clickSlot (2, 78, 40); CHECK (p.getBeats (2) == 8 && pad.activeSlot == 1); clickSlot (2, 3, 40); CHECK (p.getBeats (2) == 4 && pad.activeSlot == 1);
+        clickSlot (0, 40, 30); CHECK (has ("Em7", N::option)); click ("Em7", N::option);          // choose the second chord again
+        CHECK (p.getSlot (1) == diatonicChord (9,1,4,2) && p.getSlot (2) == diatonicChord (9,1,3,0) && pad.activeSlot == 1);
+        clickSlot (9, 40, 10); CHECK (pad.activeSlot == 1);                      // an empty slot does nothing
+        for (int i = 4; i < 16; ++i) p.setSlot (i, diatonicChord (9,1,0,0));
+        ce->showSketchpad (false); ce->showSketchpad (true); CHECK (pad.activeSlot == 1);                // stays where it was
+        pad.select (15); ce->showSketchpad (false); ce->showSketchpad (true); CHECK (pad.activeSlot == 0 && ! pad.full);   // but never opens on the last of 16, which has no ideas
+
         // every circle stays inside the map and clear of the others, however long the trail
         std::mt19937 rng (5);
         for (int walk = 0; walk < 300; ++walk)
