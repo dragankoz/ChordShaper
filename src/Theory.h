@@ -54,6 +54,31 @@ inline const std::vector<ChordType>& chordTypes()
 }
 
 //==============================================================================
+// EXOTIC CHORD TYPES. Fixed shapes, the same on every root whatever the scale, as semitones above the root.
+// They carry on counting where chordTypes() stops. Sets store them by position, so add new ones at the end.
+struct ExoticType { const char *name, *say; uint32_t mask; };
+constexpr uint32_t shape (std::initializer_list<int> iv) { uint32_t m = 0; for (int i : iv) m |= 1u << i; return m; }
+
+inline const std::vector<ExoticType>& exoticTypes()
+{
+    static const std::vector<ExoticType> t {
+        { "aug",     "Augmented. Dreamlike, floating",       shape ({ 0, 4, 8 }) },
+        { "dim7",    "Diminished 7. Suspense, horror",       shape ({ 0, 3, 6, 9 }) },
+        { "m7b5",    "Half-diminished. Dark, uneasy",        shape ({ 0, 3, 6, 10 }) },
+        { "m(maj7)", "Minor with a major 7. Spy film",       shape ({ 0, 3, 7, 11 }) },
+        { "maj7#11", "Lydian. Bright, weightless",           shape ({ 0, 4, 7, 11, 18 }) },
+        { "maj7#5",  "Major 7, raised fifth. Eerie, glassy", shape ({ 0, 4, 8, 11 }) },
+        { "7#9",     "The Hendrix chord. Gritty, funky",     shape ({ 0, 4, 7, 10, 15 }) },
+        { "7b9",     "Dark, tense, pulls hard",              shape ({ 0, 4, 7, 10, 13 }) },
+        { "7#5",     "Stretched, restless",                  shape ({ 0, 4, 8, 10 }) },
+        { "9#11",    "Shimmering, jazzy",                    shape ({ 0, 4, 7, 10, 14, 18 }) },
+    };
+    return t;
+}
+inline bool isExotic (int type) { return type >= (int) chordTypes().size(); }
+inline uint32_t exoticMask (int type) { return exoticTypes()[(size_t) type - chordTypes().size()].mask; }
+
+//==============================================================================
 // Note spelling: letter 0..6 = C..B, accidental -1..1
 struct Spelling { int letter = 0, acc = 0; };
 
@@ -105,15 +130,17 @@ inline Spelling keySpelling (int key, int scaleIndex)
 }
 
 //==============================================================================
-// A chord: root pitch class plus a bit mask of semitone intervals above the root (0..23).
+// A chord: root pitch class plus a bit mask of semitone intervals above the root (0..23), and which note goes in the bass.
 struct Chord
 {
     int root = 0;
     uint32_t mask = 0;
     Spelling spelling;
+    int bass = 0;                                  // semitones from the root up to the bass note, 0..11. 0 is the root itself
 
     bool valid() const { return mask != 0; }
-    bool operator== (const Chord& o) const { return root == o.root && mask == o.mask; }
+    bool operator== (const Chord& o) const { return root == o.root && mask == o.mask && bass == o.bass; }
+    int bassPc() const { return mod12 (root + bass); }
 
     std::vector<int> intervals() const
     {
@@ -126,7 +153,7 @@ struct Chord
     uint64_t pack() const
     {
         return (uint64_t) mask | ((uint64_t) mod12 (root) << 24) | ((uint64_t) spelling.letter << 28)
-             | ((uint64_t) (spelling.acc + 1) << 31);
+             | ((uint64_t) (spelling.acc + 1) << 31) | ((uint64_t) mod12 (bass) << 33);        // sets from before there was a bass have 0 there
     }
     static Chord unpack (uint64_t v)
     {
@@ -134,6 +161,7 @@ struct Chord
         c.mask = (uint32_t) (v & 0xffffff);
         c.root = std::min (11, (int) ((v >> 24) & 15));
         c.spelling = { std::min (6, (int) ((v >> 28) & 7)), std::min (2, (int) ((v >> 31) & 3)) - 1 };
+        c.bass = std::min (11, (int) ((v >> 33) & 15));
         return c;
     }
 };
@@ -168,8 +196,24 @@ inline std::string suffix (uint32_t m)
         { maskOf ({0,3,7,10,14,17}), "m11" },   { maskOf ({0,4,7,11,14,18}), "maj9#11" },
         { maskOf ({0,4,7,10,14,18}), "9#11" },
         { maskOf ({0,3,7,10,13,17}), "m11b9" }, { maskOf ({0,3,6,10,13,17}), "m11b5b9" },
+        // only from Build a chord
+        { maskOf ({0}), " note" },           { maskOf ({0,7}), "5" },
+        { maskOf ({0,5,7,10}), "7sus4" },    { maskOf ({0,2,7,10}), "7sus2" },
+        { maskOf ({0,5,7,10,14}), "9sus4" }, { maskOf ({0,2,5,7}), "sus2sus4" },
+        { maskOf ({0,4,7,9,14}), "6add9" },  { maskOf ({0,3,7,9,14}), "m6add9" },
+        { maskOf ({0,4,7,11,18}), "maj7#11" }, { maskOf ({0,4,7,10,18}), "7#11" },
+        { maskOf ({0,4,7,10,20}), "7b13" },
+        { maskOf ({0,4,7,11,14,21}), "maj13" }, { maskOf ({0,4,7,10,14,21}), "13" }, { maskOf ({0,3,7,10,14,21}), "m13" },
     };
     for (auto& n : names) if (n.first == m) return n.second;
+
+    // The same note an octave up doesn't change the name, and a third, fifth or seventh counts wherever it is.
+    uint32_t tidy = m & ~(1u << 12);
+    for (int i = 13; i < 24; ++i) if ((tidy & (1u << i)) && (tidy & (1u << (i - 12)))) tidy &= ~(1u << i);
+    const auto lower = [&tidy] (int i) { if (tidy & (1u << i)) tidy = (tidy & ~(1u << i)) | (1u << (i - 12)); };
+    lower (19); lower (22); lower (23);
+    if ((tidy & maskOf ({2,3,4,5})) == 0) { if (tidy & (1u << 16)) lower (16); else lower (15); }
+    if (tidy != m) return suffix (tidy);
 
     // Anything unusual: name the core and list what is altered.
     auto has = [m] (int i) { return (m & (1u << i)) != 0; };
@@ -179,13 +223,64 @@ inline std::string suffix (uint32_t m)
     else s = has (2) || has (1) ? (has (1) ? "sus(b2)" : "sus2") : has (5) ? "sus4" : "sus(#4)";
     if (! has (4) && ! has (3) && ! has (7)) s += has (6) ? "b5" : has (8) ? "#5" : "";
     if (has (11)) s += "maj7"; else if (has (10)) s += "7"; else if (has (9)) s += "6";
+    const bool third = has (3) || has (4);
+    if (has (9) && (has (10) || has (11))) s += "add13";
+    if (has (11) && has (10)) s += "add7";
+    if (third && has (1)) s += "b9"; if (third && has (2)) s += "add9"; if (has (3) && has (4)) s += "#9";
+    if (has (5) && (third || has (2) || has (1))) s += "add11";
+    if (has (6) && (has (7) || (has (8) && third)) && (third || has (5) || has (2) || has (1))) s += "#11";
     if (has (8) && has (7)) s += "b6";
     if (has (13)) s += "b9"; if (has (14)) s += "9"; if (has (15)) s += "#9";
     if (has (16)) s += "b11"; if (has (17)) s += "11"; if (has (18)) s += "#11";
+    if (has (20)) s += "b13"; if (has (21)) s += "13";
+    if (third && ! has (6) && ! has (7) && ! has (8)) s += "(no5)";
     return s;
 }
 
-inline std::string chordName (const Chord& c) { return c.valid() ? noteName (c.spelling) + suffix (c.mask) : std::string(); }
+// How a note of a chord is written, from how far it is above the root (0..23).
+inline Spelling noteSpelling (const Chord& c, int interval)
+{
+    const auto has = [&c] (int i) { return (c.mask & (1u << i)) != 0; };
+    static const int letters[] { 0, 1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6 };
+    int step = letters[mod12 (interval)];
+    if (interval == 15 || (interval == 3 && has (4))) step = 1;                     // a sharp 9
+    if (interval == 6 && has (6) && ! has (7)) step = 4;                            // a flat 5
+    if (interval == 8 && has (8) && ! has (7)) step = 4;                            // a sharp 5
+    return spell (c.spelling.letter + step, c.root + interval);
+}
+inline Spelling bassSpelling (const Chord& c)
+{
+    return noteSpelling (c, (c.mask & (1u << c.bass)) == 0 && (c.mask & (1u << (c.bass + 12))) != 0 ? c.bass + 12 : c.bass);
+}
+
+// Such as Cm7, or Cm7/F with another note in the bass.
+inline std::string chordName (const Chord& c)
+{
+    if (! c.valid()) return {};
+    return noteName (c.spelling) + suffix (c.mask) + (c.bass != 0 ? "/" + noteName (bassSpelling (c)) : "");
+}
+
+// How a note is written in a key: as in the scale, or the usual way if it isn't in it.
+inline Spelling spellingInKey (int key, int scaleIndex, int pc)
+{
+    for (int d = 0; d < 7; ++d)
+        if (mod12 (key + scales()[(size_t) scaleIndex].steps[(size_t) d]) == mod12 (pc)) return spell (keySpelling (key, scaleIndex).letter + d, mod12 (pc));
+    return defaultSpelling (pc);
+}
+
+// The shapes in Build a chord, plain ones first. suffix() names them.
+inline const std::vector<uint32_t>& builderShapes()
+{
+    static const std::vector<uint32_t> s {
+        maskOf ({0,4,7}), maskOf ({0,3,7}), maskOf ({0,7}), maskOf ({0,2,7}), maskOf ({0,5,7}), maskOf ({0,3,6}), maskOf ({0,4,8}),
+        maskOf ({0,4,7,9}), maskOf ({0,3,7,9}), maskOf ({0,4,7,9,14}), maskOf ({0,4,7,14}), maskOf ({0,3,7,14}),
+        maskOf ({0,4,7,11}), maskOf ({0,3,7,10}), maskOf ({0,4,7,10}), maskOf ({0,3,7,11}), maskOf ({0,5,7,10}), maskOf ({0,3,6,10}), maskOf ({0,3,6,9}),
+        maskOf ({0,4,7,11,14}), maskOf ({0,3,7,10,14}), maskOf ({0,4,7,10,14}), maskOf ({0,5,7,10,14}), maskOf ({0,3,7,10,14,17}),
+        maskOf ({0,4,7,11,18}), maskOf ({0,4,7,11,14,18}), maskOf ({0,4,7,10,14,18}), maskOf ({0,4,7,10,14,21}), maskOf ({0,3,7,10,14,21}), maskOf ({0,4,7,11,14,21}),
+        maskOf ({0,4,7,10,13}), maskOf ({0,4,7,10,15}), maskOf ({0,4,6,10}), maskOf ({0,4,8,10}), maskOf ({0,4,8,11}), maskOf ({0,4,7,10,14,17}),
+    };
+    return s;
+}
 
 //==============================================================================
 inline Chord diatonicChord (int key, int scaleIndex, int degree, int type)
@@ -194,7 +289,8 @@ inline Chord diatonicChord (int key, int scaleIndex, int degree, int type)
     const auto at = [&sc] (int d) { return sc[(size_t) (d % 7)] + 12 * (d / 7); };
     Chord c;
     c.root = mod12 (key + at (degree));
-    for (int st : chordTypes()[(size_t) type].steps)
+    if (isExotic (type)) c.mask = exoticMask (type);
+    else for (int st : chordTypes()[(size_t) type].steps)
         c.mask |= 1u << std::min (23, at (degree + st) - at (degree));
     c.spelling = spell (keySpelling (key, scaleIndex).letter + degree, c.root);
     return c;
@@ -203,6 +299,12 @@ inline Chord diatonicChord (int key, int scaleIndex, int degree, int type)
 // The dominant chord that pulls towards a scale degree ("V of ii" and so on).
 inline Chord leadingChord (int key, int scaleIndex, int degree, int type)
 {
+    if (isExotic (type))
+    {
+        auto c = leadingChord (key, scaleIndex, degree, 0);
+        c.mask = exoticMask (type);
+        return c;
+    }
     const auto target = diatonicChord (key, scaleIndex, degree, 0);
     const bool minorTarget = (target.mask & (1u << 3)) != 0;
     const auto name = std::string (chordTypes()[(size_t) type].name);
@@ -337,10 +439,10 @@ inline Notes voiceUpper (const Chord& c, const VoicingOptions& o, const Notes& p
     return best;
 }
 
-// The chord's root, below its other notes. This is the note the Bass note button adds.
+// The chord's bass note, below its other notes: the root, unless another one was chosen. This is the note the Bass note button adds.
 inline int bassNote (const Notes& upper, const Chord& c, const VoicingOptions& o)
 {
-    int b = mod12 (c.root) + 36 + 12 * o.octave;               // C1..B1
+    int b = c.bassPc() + 36 + 12 * o.octave;               // C1..B1
     while (! upper.empty() && b >= upper.front()) b -= 12;
     return b;
 }

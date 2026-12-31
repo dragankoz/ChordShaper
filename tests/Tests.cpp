@@ -1,3 +1,4 @@
+#include "BuildInfo.h"
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include <iostream>
@@ -35,18 +36,18 @@ static void rhythmTests()
     for (auto& g : rhythmGenres())
         for (auto* list : { &g.chords, &g.arps })
         {
-            CHECK ((int) list->size() == (list == &g.arps ? 7 : 6));
+            CHECK ((int) list->size() >= (list == &g.arps ? 5 : 6) && list->size() < 20); std::set<std::string> here;
             for (auto& p : *list)
             {
                 const auto x = makeRhythm (p); auto tidy = x; tidy.tidy(); const auto loud = std::strlen (p.loud), bass = std::strlen (p.bass);
                 CHECK (x == tidy && x.arp == (list == &g.arps) && (x.bars == 1 || x.bars == 2) && x.total() == (int) std::strlen (p.chord));
                 CHECK ((loud == 0 || (int) loud == x.total()) && (bass == 0 || (int) bass == x.total())); expect (row (x, chordLane), p.chord);
-                names.insert (g.name + std::string (p.name)); all.push_back (x);
+                CHECK (here.insert (p.name).second); names.insert (g.name + std::string (p.name)); all.push_back (x);
             }
         }
-    CHECK (names.size() == 52);
+    CHECK (names.size() > 280); for (auto& g : genres()) if (g.electronic) CHECK (rhythmGenreFor (g.name) > 0 && g.name == std::string (rhythmGenres()[(size_t) rhythmGenreFor (g.name)].name));
     for (auto& g : genres()) { const int n = rhythmGenreFor (g.name); CHECK (n >= 0 && n < (int) rhythmGenres().size()); }
-    CHECK (rhythmGenreFor ("Dubstep") == 3 && rhythmGenreFor ("Tech house") == 2 && rhythmGenreFor ("Progressive house") == 1);
+    CHECK (rhythmGenreFor ("Pop") == 0 && rhythmGenreFor ("Trap, drill") == rhythmGenreFor ("Dubstep"));
 
     {   // editing
         Rhythm x; x.steps = 8; x.loud.fill (80); x.tidy(); addNote (x, chordLane, 0); addNote (x, chordLane, 2); addNote (x, chordLane, 5); tieTo (x, chordLane, 5, 7);
@@ -113,6 +114,25 @@ static void rhythmTests()
     }
     std::cout << all.size() << " rhythms, " << compared << " notes compared with their clips\n";
     CHECK (bassSame > 40 && bassHeld > 0); std::cout << bassSame << " bass clips match, " << bassHeld << " with a long note\n";
+
+    {   // the rhythms Random made: 8 of each, numbered on and on, and locked ones stay
+        ChordShaperProcessor p; p.loadProgression (0); std::mt19937 rng (2); auto like = heldRhythm(), arp = like; arp.held = false; arp.arp = true;
+        const auto list = [] (ChordShaperProcessor& x, bool a) { std::string t; for (auto& r : x.getRandoms (a)) t += std::string (r.rhythm.name).substr (7) + (r.locked ? "* " : " "); return t; };
+        const auto add = [&] (const Rhythm& l) { auto r = randomRhythm (l, rng); p.addRandom (r); return r; };
+        for (int i = 0; i < 3; ++i) add (like);
+        expect (list (p, false), "3 2 1 "); expect (list (p, true), ""); add (arp); expect (list (p, true), "1 ");
+        const auto first = p.getRandoms (false).back().rhythm; p.setRhythm (1, first);
+        for (int i = 0; i < 6; ++i) add (like);
+        expect (list (p, false), "9 8 7 6 5 4 3 2 "); CHECK (p.getRhythm (1) == first && p.hasOwnRhythm (1));      // the chord keeps the one that dropped off
+        p.lockRandom (false, 7, true); p.lockRandom (false, 5, true); add (like); add (like); expect (list (p, false), "11 10 9 8 7 6 4* 2* ");
+        for (int i = 0; i < 8; ++i) p.lockRandom (false, i, true);
+        CHECK (! p.canAddRandom (false) && p.canAddRandom (true)); add (like); expect (list (p, false), "11* 10* 9* 8* 7* 6* 4* 2* ");
+        p.lockRandom (false, 3, false); CHECK (p.canAddRandom (false));
+        juce::MemoryBlock mb; p.getStateInformation (mb); ChordShaperProcessor q; q.setStateInformation (mb.getData(), (int) mb.getSize());
+        expect (list (q, false), list (p, false)); expect (list (q, true), "1 "); CHECK (q.getRhythm (1) == first);
+        for (size_t i = 0; i < 8; ++i) CHECK (q.getRandoms (false)[i].rhythm == p.getRandoms (false)[i].rhythm);
+        auto r = randomRhythm (like, rng); q.addRandom (r); expect (list (q, false), "12 11* 10* 9* 7* 6* 4* 2* ");
+    }
 
     {   // slot keys, on their own and in time with Live
         ChordShaperProcessor p; Host h; p.setPlayHead (&h); p.setChoice ("human", 0); p.setChoice ("sync", 0); p.prepareToPlay (44100, 100); p.loadProgression (0);
@@ -184,7 +204,7 @@ int main (int argc, char** argv)
     expect (chordName (leadingChord (0,0,1,2)) + " " + chordName (leadingChord (0,0,4,2)) + " " + chordName (leadingChord (0,0,3,2)), "A7 D7 C7");
     expect (chordName (borrowedChord (0,0,3,0)) + " " + gridLabel (2,0,0,5) + " " + chordName (borrowedChord (0,0,5,0)), "Fm bVI Ab");
 
-    for (int k = 0; k < 12; ++k) for (int s = 0; s < (int) scales().size(); ++s) for (int r = 0; r < 3; ++r) for (int d = 0; d < 7; ++d) for (int t = 0; t < 8; ++t)
+    for (int k = 0; k < 12; ++k) for (int s = 0; s < (int) scales().size(); ++s) for (int r = 0; r < 3; ++r) for (int d = 0; d < 7; ++d) for (int t = 0; t < (int) (chordTypes().size() + exoticTypes().size()); ++t)
     {
         auto c = gridChord (r,k,s,d,t);
         CHECK (c.valid() && Chord::unpack (c.pack()) == c && ! chordName (c).empty());
@@ -334,6 +354,21 @@ int main (int argc, char** argv)
         CHECK (far (ui::Keyboard::pressed, ui::Keyboard::playing) > 100 && far (ui::Keyboard::playing, ui::Keyboard::off) > 90 && far (ui::Keyboard::pressed, ui::Keyboard::off) > 150);
     }
 
+    // The build label fits beside the tabs and gives a recent time
+    {
+        const auto t = ui::Tabs::buildText(); std::cout << t << "\n"; ui::Tabs tabs; tabs.setSize (980, ui::Tabs::height);
+        CHECK (t.startsWith ("v0.") && t.containsIgnoreCase ("build ") && (t.endsWith (" am") || t.endsWith (" pm")));
+        CHECK (ui::font (13.5f).getStringWidth (t) < tabs.buildArea().getWidth() && ! tabs.buildArea().intersects (tabs.tabArea (2)));
+        CHECK (tabs.getLocalBounds().contains (tabs.logoArea()) && ! tabs.logoArea().intersects (tabs.tabArea (0)) && tabs.tabAt (tabs.logoArea().getCentre()) == -1);
+        {
+            juce::Image img (juce::Image::ARGB, 204, 204, true); juce::Graphics g (img); ui::drawLogo (g, img.getBounds().toFloat());      // three separate grooves, open on the right
+            const auto solid = [&] (int x) { return img.getPixelAt (102 + x, 102).getAlpha() > 128; };
+            for (int x : { -92, -64, -36, 0 }) CHECK (solid (x));
+            for (int x : { -78, -50, -20, 36, 64, 92 }) CHECK (! solid (x));
+        }
+        CHECK (std::abs (juce::Time::currentTimeMillis() / 1000 - buildinfo::seconds) < 24 * 3600 && tabs.helpAt (tabs.buildArea().getCentre()) == help::build);
+    }
+
     // Light and dark: the plugin follows the desktop, also while it is open, and its words can be read in both
     {
         static bool dark; dark = true;
@@ -410,7 +445,9 @@ int main (int argc, char** argv)
         click (ui::Sketchpad::Node::ring, 1);   CHECK (used() == 0 && block() > 0); p.stopAudition(); block();
         { const auto c = click (ui::Sketchpad::Node::ring, 2);   CHECK (used() == 1 && p.getSlot (0) == c); }
         { const auto c = click (ui::Sketchpad::Node::option, 2); CHECK (used() == 2 && p.getSlot (1) == c && pad.activeSlot == 1); }
-        click (ui::Sketchpad::Node::past, 1); CHECK (pad.activeSlot == 1); click (ui::Sketchpad::Node::past, 2); CHECK (pad.activeSlot == 0 && used() == 2);
+        click (ui::Sketchpad::Node::past, 1); CHECK (pad.activeSlot == 1); { const auto c = click (ui::Sketchpad::Node::past, 2); CHECK (c == p.getSlot (0) && p.getSlot (2) == c && pad.activeSlot == 2 && used() == 3); }
+        { pad.select (1); const auto c = click (ui::Sketchpad::Node::past, 2); CHECK (p.getSlot (2) == c && pad.activeSlot == 2 && used() == 3); }     // like an option, it takes the place of the next chord
+        pad.select (0); p.setSlot (2, {}); pad.tick();
         p.stopAudition(); block(); p.preview = true; block(); CHECK (p.playingSlot >= 0);     // over the progression too
         { const auto before = block(); rest(); CHECK (block() == before); click (ui::Sketchpad::Node::option, 1); CHECK (block() > before && used() == 2); }
     }
@@ -652,13 +689,168 @@ int main (int argc, char** argv)
             if (auto* h = dynamic_cast<ui::DragHandle*> (c)) { ++handles; const auto f = h->writeFile(); CHECK (f.existsAsFile() && f.getFileName().startsWith ("Bass-") == h->bassOnly); }
             if (auto* s = dynamic_cast<ui::Slot*> (c); s != nullptr && s->index == 1)
             {
-                ++slots; CHECK (! s->bassArea().intersects (s->removeArea()) && ! s->bassArea().intersects (s->lengthArea()) && s->helpAt (s->bassArea().getCentre()) == help::bassGrip);
+                ++slots; CHECK (! s->bassArea().intersects (s->removeArea()) && ! s->bassArea().intersects (s->lengthArea()) && s->helpAt (s->bassArea().getCentre()) == help::slotBass);
                 CHECK (! s->isInterestedInDragSource ({ "bassslot:0", nullptr, {} }) && s->isInterestedInDragSource ({ "slot:0", nullptr, {} }));
             }
             if (auto* d = dynamic_cast<ui::Pad*> (c)) { ++pads; CHECK (! d->bassArea().intersects (d->addArea()) && d->helpAt (d->bassArea().getCentre()) == help::bassGrip); }
         }
         CHECK (handles == 2 && slots == 1 && pads == 21);
         for (auto* s : ce->getSketchpad().slots) CHECK (s->getWidth() > 0 && ! s->bassArea().intersects (s->lengthArea()));
+    }
+
+    // Exotic chord types: the same shape on every pad, a set keeps it, and older sets keep their own chord type
+    {
+        for (int x = 0; x < (int) exoticTypes().size(); ++x) for (int k = 0; k < 12; ++k) for (int sc = 0; sc < (int) scales().size(); ++sc) for (int i = 0; i < 21; ++i)
+        {
+            const auto c = gridChord (i / 7, k, sc, i % 7, 8 + x);
+            CHECK (c.root == gridChord (i / 7, k, sc, i % 7, 0).root); expect (chordName (c), noteName (c.spelling) + exoticTypes()[(size_t) x].name);
+        }
+        ChordShaperProcessor p; CHECK (p.params.getParameter ("type")->getAllValueStrings().size() == 8);   // Live's automation counts on it
+        p.setChoice ("type", 3); juce::MemoryBlock before, with; p.getStateInformation (before);
+        auto xml = juce::AudioProcessor::getXmlFromBinary (before.getData(), (int) before.getSize()); xml->removeChildElement (xml->getChildByAttribute ("id", "exotic"), true);
+        juce::MemoryBlock old; juce::AudioProcessor::copyXmlToBinary (*xml, old);
+        p.setChoice ("exotic", 7); CHECK (p.chordType() == 14 && p.sketchSettings().type == 3); p.getStateInformation (with);
+        p.loadProgression (0); expect (chordName (p.getSlot (0)) + " " + chordName (p.getSlot (1)), "C7#9 G7#9");
+        p.setStateInformation (old.getData(), (int) old.getSize()); CHECK (p.choice ("type") == 3 && p.choice ("exotic") == 0);
+        p.setStateInformation (with.getData(), (int) with.getSize()); CHECK (p.chordType() == 14 && p.choice ("type") == 3);
+
+        std::unique_ptr<juce::AudioProcessorEditor> e (p.createEditor()); auto* ce = static_cast<ChordShaperEditor*> (e.get()); ce->refreshNow();
+        ui::Segments* type = nullptr; ui::Pad* pad = nullptr; juce::TextButton* button = nullptr;
+        for (auto* c : ce->getContent().getChildren())
+        {
+            if (auto* s = dynamic_cast<ui::Segments*> (c)) if (s->options.size() == 8) type = s;
+            if (auto* d = dynamic_cast<ui::Pad*> (c)) if (pad == nullptr) pad = d;
+            if (auto* b = dynamic_cast<juce::TextButton*> (c)) if (b->getButtonText() == "7#9") button = b;
+        }
+        CHECK (type != nullptr && pad != nullptr && button != nullptr);
+        if (type != nullptr && pad != nullptr && button != nullptr)
+        {
+            CHECK (pad->name == "C7#9" && type->overruled && button->getToggleState() && ! button->getBounds().intersects (type->getBounds()));
+            const auto source = juce::Desktop::getInstance().getMainMouseSource(); const auto now = juce::Time::getCurrentTime(); const juce::Point<float> at (4, 10);      // Triad
+            type->mouseDown (juce::MouseEvent (source, at, {}, juce::MouseInputSource::defaultPressure, juce::MouseInputSource::defaultOrientation, juce::MouseInputSource::defaultRotation,
+                                               juce::MouseInputSource::defaultTiltX, juce::MouseInputSource::defaultTiltY, type, type, now, at, now, 1, false));
+            ce->refreshNow(); CHECK (p.chordType() == 0 && pad->name == "C" && ! type->overruled && button->getButtonText() == "Exotic");
+        }
+    }
+
+    // The genre on the main screen: which pads it marks, and that picking one changes nothing else
+    {
+        const auto marked = [] (int key, int scale, const char* genre, int level)
+        {
+            juce::StringArray out; const auto use = genreUse ({ key, scale, 0, genreNamed (genre) });
+            for (int i = 0; i < 21; ++i) if (use[(size_t) i] == level) out.add (juce::String (i / 7) + ":" + juce::String (chordName (gridChord (i / 7, key, scale, i % 7, 0))));
+            return out.joinIntoString (" ").toStdString();
+        };
+        expect (marked (0, 1, "Any genre", 2) + marked (0, 1, "Any genre", 1), "");
+        expect (marked (0, 1, "Progressive house", 2), "0:Cm 0:Fm 0:Ab 0:Bb"); expect (marked (0, 1, "Progressive house", 1), "0:Eb 0:Gm 2:F");
+        expect (marked (0, 1, "Blues", 2), "0:Cm 0:Fm 1:G");                     // G pulls to Cm, so it is marked under it and not in Borrowed
+        expect (marked (0, 5, "Psytrance", 2), "0:Cm 0:Db");                     // in Phrygian its flat second is in key
+        expect (marked (9, 1, "House", 2), "0:Am 0:Dm 0:F");
+        for (int k = 0; k < 12; ++k) for (int sc = 0; sc < (int) scales().size(); ++sc) for (int g = 1; g < (int) genres().size(); ++g)
+        {
+            const auto use = genreUse ({ k, sc, 0, g }); std::set<std::pair<int, uint32_t>> seen; bool any = false;
+            for (int i = 0; i < 21; ++i) if (use[(size_t) i] > 0) { any = true; const auto c = gridChord (i / 7, k, sc, i % 7, 0); CHECK (seen.insert ({ c.root, c.mask }).second); }
+            CHECK (any); CHECK (use == genreUse ({ k, sc, 3, g }) && use == genreUse ({ (k + 5) % 12, sc, 0, g }));
+        }
+
+        ChordShaperProcessor p; std::unique_ptr<juce::AudioProcessorEditor> e (p.createEditor()); auto* ce = static_cast<ChordShaperEditor*> (e.get());
+        juce::ComboBox* box = nullptr; juce::Array<ui::Pad*> pads;
+        for (auto* c : ce->getContent().getChildren())
+        {
+            if (auto* b = dynamic_cast<juce::ComboBox*> (c)) if (b->getItemText (0) == "Any genre") box = b;
+            if (auto* d = dynamic_cast<ui::Pad*> (c)) pads.add (d);
+        }
+        CHECK (box != nullptr && box->isVisible() && pads.size() == 21);
+        for (auto* c : ce->getContent().getChildren()) if (box != nullptr && c != box && c->isVisible() && c->getY() < 58) CHECK (! c->getBounds().intersects (box->getBounds()));
+        p.loadProgression (0); const auto first = p.getSlot (0); const int scale = p.choice ("scale");
+        if (box != nullptr) box->setSelectedId (genreNamed ("Blues") + 1, juce::sendNotificationSync);
+        ce->refreshNow(); const auto use = genreUse (p.sketchSettings());
+        CHECK (p.genre == genreNamed ("Blues") && p.getSlot (0) == first && p.choice ("scale") == scale);
+        for (int i = 0; i < pads.size(); ++i) CHECK (pads[i]->use == use[(size_t) i]);
+        CHECK (pads[0]->use == 2 && pads[0]->helpAt ({ 40, 30 }).contains ("blues often uses"));
+        p.setChoice ("exotic", 7); ce->refreshNow(); for (auto* d : pads) CHECK (d->use == 0);
+        p.setChoice ("exotic", 0); ce->refreshNow(); CHECK (pads[0]->use == 2);
+        ce->showSketchpad (true); CHECK (box != nullptr && box->isVisible()); ce->showSketchpad (false);
+        p.genre = 0; ce->refreshNow(); for (auto* d : pads) CHECK (d->use == 0);
+        CHECK (box != nullptr && box->getSelectedId() == 1);
+    }
+
+    // A chosen bass note: names, storage, playing, dragging out, and Build a chord
+    {
+        const auto over = [] (Chord c, int pc) { c.bass = mod12 (pc - c.root); return c; };
+        const auto cm = diatonicChord (0, 1, 0, 0), ab = diatonicChord (0, 1, 5, 0);
+        expect (chordName (over (cm, 5)) + " " + chordName (over (ab, 10)) + " " + chordName (over (cm, 3)) + " " + chordName (over (cm, 0)), "Cm/F Ab/Bb Cm/Eb Cm");
+        expect (chordName (over (diatonicChord (2, 0, 0, 0), 6)) + " " + chordName (over (diatonicChord (9, 1, 0, 0), 8)), "D/F# Am/G#");
+        for (int r = 0; r < 12; ++r) for (int b = 0; b < 12; ++b)
+        {
+            Chord c; c.root = r; c.mask = 0xffffff; c.spelling = defaultSpelling (r); c.bass = b;
+            const auto d = Chord::unpack (c.pack()); CHECK (d == c && d.spelling.letter == c.spelling.letter && d.spelling.acc == c.spelling.acc && (juce::int64) c.pack() > 0);
+            const auto s = bassSpelling (c); CHECK (mod12 (letterPc (s.letter) + s.acc) == mod12 (r + b));
+        }
+        {   // every shape has a name of its own, and custom notes get sensible ones
+            std::set<std::string> names; for (auto m : builderShapes()) names.insert (suffix (m)); CHECK (names.size() == 36 && builderShapes().size() == 36);
+            expect (suffix (maskOf ({0,4})) + " " + suffix (maskOf ({0,3})) + " " + suffix (maskOf ({0,16,19})) + " " + suffix (maskOf ({0,12,15,19,22})) + " " + suffix (maskOf ({0,3,7,10,17})) + " " + suffix (maskOf ({0,4,5,7})), "(no5) m(no5)  m7 m711 add11");
+            for (uint32_t m = 1; m < (1u << 24); m += 2 * 37) { const auto n = suffix (m); if (n.size() > 60) { CHECK (false); break; } }
+        }
+
+        ChordShaperProcessor p; p.setChoice ("human", 0); p.setChoice ("rhythm", 0); p.prepareToPlay (44100, 512);
+        juce::AudioBuffer<float> buf (2, 512);
+        const auto block = [&] { juce::MidiBuffer m; p.processBlock (buf, m); };
+        const auto sounding = [&] { Notes r; for (int n = 0; n < 128; ++n) if (p.sounding[(size_t) n]) r.push_back (n); return r; };
+        const auto fileNotes = [] (const juce::MidiFile& f) { Notes r; for (auto* e : *f.getTrack (0)) if (e->message.isNoteOn()) r.push_back (e->message.getNoteNumber()); return r; };
+        p.setSlot (0, over (cm, 5)); p.setSlot (1, over (ab, 5)); p.setSlot (2, over (diatonicChord (0, 1, 6, 0), 5)); p.setSlot (3, cm);
+        CHECK ((fileNotes (p.createBassMidiFile()) == Notes { 41, 41, 41, 36 }));                  // one F held under changing chords
+        for (int bass : { 1, 0 }) { p.setChoice ("bass", bass); CHECK ((fileNotes (p.createSlotBassMidiFile (0)) == Notes { 41 })); CHECK (p.slotNotes (0).bass.empty() == (bass == 0)); }
+        p.setChoice ("bass", 1); p.audition (p.getSlot (0)); block(); CHECK (! sounding().empty() && sounding().front() == 41 && sounding().size() == 4); p.stopAudition(); block(); CHECK (sounding().empty());
+        p.setChoice ("rhythm", 1); p.auditionSlot (0, true); block(); CHECK (! sounding().empty() && sounding().front() == 41); p.stopAudition(); block(); CHECK (sounding().empty());
+
+        // saved and loaded, and a set from before there was a bass note
+        juce::MemoryBlock mb; p.getStateInformation (mb);
+        { ChordShaperProcessor q; q.setStateInformation (mb.getData(), (int) mb.getSize()); CHECK (q.progressionName() == p.progressionName() && q.getSlot (0).bassPc() == 5); expect (q.progressionName().toStdString(), "Cm/F Ab/F Bb/F Cm"); }
+        auto xml = juce::AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize());
+        const auto old = [] (int root, uint32_t mask, int letter, int acc) { return juce::String ((juce::int64) ((uint64_t) mask | ((uint64_t) root << 24) | ((uint64_t) letter << 28) | ((uint64_t) (acc + 1) << 31))); };
+        xml->setAttribute ("slots", old (8, 0x91, 5, -1) + ":8," + old (0, 0x489, 0, 0) + ":4," + old (6, 0x91, 3, 1) + ":4");
+        juce::AudioProcessor::copyXmlToBinary (*xml, mb);
+        { ChordShaperProcessor q; q.setStateInformation (mb.getData(), (int) mb.getSize()); expect (q.progressionName().toStdString(), "Ab Cm7 F#"); for (int i = 0; i < 3; ++i) CHECK (q.getSlot (i).bass == 0); }
+
+        // the panel, with real clicks
+        p.setChoice ("key", 0); p.setChoice ("scale", 1); p.setChoice ("smooth", 0); for (int i = 0; i < 16; ++i) p.setSlot (i, {});
+        std::unique_ptr<juce::AudioProcessorEditor> e (p.createEditor()); auto* ce = static_cast<ChordShaperEditor*> (e.get()); auto& b = ce->getBuilder();
+        const auto mouse = [] (juce::Component& c, juce::Point<int> at)
+        {
+            const auto now = juce::Time::getCurrentTime();
+            return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at.toFloat(), juce::ModifierKeys::leftButtonModifier, 1.0f, 0, 0, 0, 0, &c, &c, now, at.toFloat(), now, 1, false);
+        };
+        const auto click = [&] (juce::Rectangle<int> r) { const auto ev = mouse (b, r.getCentre()); b.mouseDown (ev); block(); const auto s = sounding(); b.mouseUp (ev); block(); CHECK (sounding().empty()); return s; };
+        const auto name = [&] { return chordName (b.chord); };
+        const auto key = [&] (int k) { auto r = ui::Builder::keyArea (k); return r.removeFromBottom (12).toNearestInt(); };
+        CHECK (! b.isVisible()); ce->showBuilder (true); ce->refreshNow(); CHECK (b.isVisible()); expect (name(), "Cm");
+        for (int i = 0; i < 12; ++i) for (int j = 0; j < 12; ++j) CHECK (! b.rootArea (i).intersects (b.shapeArea (j)) && ! b.shapeArea (24 + i).toFloat().intersects (b.keyArea (j)) && ! b.bassArea (i).toFloat().intersects (b.keyArea (j)));
+        { const auto s = click (b.bassArea (5)); expect (name(), "Cm/F"); CHECK (! s.empty() && s.front() == 41); }
+        click (b.rootArea (8)); expect (name(), "Ab" + std::string ("m/F")); click (b.shapeArea (0)); expect (name(), "Ab/F");        // the bass stays where it is
+        click (b.rootArea (5)); expect (name(), "F"); click (b.rootArea (0)); expect (name(), "C");                                    // until it is the root
+        click (b.rootArea (9)); click (b.shapeArea (13)); expect (name(), "Am7");                                                     // any type on any root
+        click (key (9 + 14)); expect (name(), "Am9"); click (key (9 + 14)); expect (name(), "Am7"); click (key (9)); expect (name(), "Am7");
+        click (key (4)); expect (name(), "Am7(no5)"); click (key (4)); expect (name(), "Am7");                                          // E below the root is the fifth
+        for (int k = 0; k < 36; ++k) { CHECK (b.keyAt (key (k).getCentre()) == k); click (key (k)); CHECK ((b.chord.mask & 1u) != 0 && (int) b.chord.intervals().size() <= b.maxNotes); }
+        for (int shape = 0; shape < 36; ++shape) for (int voicing = 0; voicing < 5; ++voicing) { p.setChoice ("voicing", voicing); const auto s = click (b.shapeArea (shape)); CHECK (s.size() >= 3); if (s.front() % 12 != 9) CHECK (false); }
+        p.setChoice ("voicing", 0);
+        b.setRoot (0); b.setShape (builderShapes()[1]); b.setBass (5); b.tick(); expect (b.add.getButtonText().toStdString(), "Add to slot 1"); CHECK (! b.replace.isEnabled());
+        b.add.onClick(); b.setRoot (8); b.setShape (builderShapes()[0]); b.add.onClick(); expect (p.progressionName().toStdString(), "Cm/F Ab/F"); CHECK (ce->highlighted == 1 && b.slot == 1);
+        ce->highlight (0); expect (name(), "Cm/F"); expect (b.replace.getButtonText().toStdString(), "Replace slot 1"); b.setBass (10); b.replace.onClick(); expect (p.progressionName().toStdString(), "Cm/Bb Ab/F");
+        p.setSlotBass (0, 7); ce->refreshNow(); expect (name(), "Cm/G");                                                             // changed on the slot itself
+        for (auto* c : ce->getContent().getChildren()) if (auto* s = dynamic_cast<ui::Slot*> (c); s != nullptr && s->index == 1) { s->chooseBass (0); block(); CHECK (! sounding().empty() && sounding().front() == 44); p.stopAudition(); block(); }
+        expect (p.progressionName().toStdString(), "Cm/G Ab");
+        { const auto f = ui::writeMidiFile (p.createSlotMidiFile (0), "Cm/G Ab"); CHECK (f.getFileName() == "Cm_G-Ab.mid" && f.existsAsFile()); }
+        p.setSlot (0, {}); ce->refreshNow(); CHECK (b.slot == -1 && ! b.replace.isEnabled());
+        for (int i = 0; i < 16; ++i) p.setSlot (i, cm); ce->refreshNow(); CHECK (! b.add.isEnabled()); b.add.onClick();
+        ce->showMelody (true); CHECK (! b.isVisible()); ce->showBuilder (true); CHECK (! ce->getMelodyPanel().isVisible()); ce->showSketchpad (true); CHECK (! b.isVisible());
+        p.setSlotBass (15, 5); ce->getSketchpad().select (15); ce->getSketchpad().tick(); p.setSlotBass (3, 5); ce->getSketchpad().select (3); ce->getSketchpad().tick();
+        ce->showSketchpad (false);
+        {   // nothing in the row under the pads overlaps
+            std::vector<juce::Rectangle<int>> row; for (auto* c : ce->getContent().getChildren()) if (c->isVisible() && c->getY() == 410) row.push_back (c->getBounds());
+            CHECK (row.size() == 9); for (size_t i = 0; i < row.size(); ++i) for (size_t j = 0; j < i; ++j) CHECK (! row[i].intersects (row[j]));
+        }
     }
 
     // Sketchpad on screen: picking, going back, cutting, gaps, a full progression, genres
@@ -680,15 +872,18 @@ int main (int argc, char** argv)
         CHECK (path().empty() && has ("C", N::active));                          // looking changes nothing
         click ("Am", N::option); expect (path(), "C Am"); block(); CHECK (sounding());
         click ("F", N::option); p.setBeats (2, 8); click ("G", N::option); expect (path(), "C Am F G"); CHECK (p.getBeats (2) == 8 && pad.activeSlot == 3);
-        click ("Am", N::past); CHECK (pad.activeSlot == 1 && has ("F", N::option) && pad.cut.isVisible());
+        pad.select (1); pad.tick(); CHECK (pad.activeSlot == 1 && has ("F", N::option) && pad.cut.isVisible());
         click ("Dm", N::option); expect (path(), "C Am Dm G"); CHECK (p.getBeats (2) == 8);           // later chords and lengths stay
-        click ("C", N::past); click ("G", N::ring); expect (path(), "G Am Dm G");
+        pad.select (0); pad.tick(); click ("G", N::ring); expect (path(), "G Am Dm G");
         click ("Am", N::option); CHECK (pad.activeSlot == 1); pad.cutAfter(); expect (path(), "G Am"); CHECK (p.getBeats (2) == 4 && ! pad.cut.isVisible());
+        click ("G", N::past); expect (path(), "G Am G"); click ("Am", N::past); expect (path(), "G Am G Am"); CHECK (pad.activeSlot == 3 && p.getBeats (3) == 4); // back and forth
+        pad.select (1); pad.cutAfter();
         for (int i = 0; i < 12; ++i) { pad.moreIdeas(); CHECK (pad.nodes.size() > 8); }
         p.setSlot (0, {}); p.setSlot (1, {}); p.setSlot (5, diatonicChord (0,0,0,0)); p.setSlot (15, diatonicChord (0,0,3,0)); p.setBeats (15, 12);
         pad.select (15); CHECK (! pad.full && has ("C", N::past));
         p.setSlot (15, {}); pad.tick(); CHECK (pad.activeSlot == 5);             // its slot was emptied elsewhere
         p.setSlot (5, {}); for (int i = 1; i < 16; ++i) p.setSlot (i, diatonicChord (0,0,i % 3,0)); pad.select (15); CHECK (! pad.full && has ("+8", N::past));
+        { const int back = [&] { for (auto& n : pad.nodes) if (n.fold) return n.slot; return -1; }(); const auto before = path(); click ("+8", N::past); CHECK (pad.activeSlot == back && path() == before); pad.select (15); }   // it only goes back
         click ("G", N::option); CHECK (p.getSlot (15) == diatonicChord (0,0,4,0) && p.getBeats (14) == 12 && pad.activeSlot == 15 && pad.full);   // gap closed up
         CHECK (! pad.more.isVisible()); for (auto& n : pad.nodes) CHECK (n.kind != N::option);
         pad.clearAll(); CHECK (path().empty());
@@ -773,6 +968,26 @@ int main (int argc, char** argv)
         CHECK (onOff != nullptr && onOff->isVisible()); ce->showSketchpad (false); ce->showRhythmpad (false);
         CHECK (onOff != nullptr && onOff->isVisible() && ! p.showRhythmpad); if (onOff != nullptr) { onOff->setToggleState (false, juce::sendNotificationSync); CHECK (! p.rhythmOn()); ce->refreshNow(); CHECK (onOff->getButtonText() == "Rhythm off"); onOff->setToggleState (true, juce::sendNotificationSync); CHECK (p.rhythmOn()); }
 
+        {   // Random goes at the start of the list, its lock can be clicked, and a rhythm can be given to one chord
+            ce->showRhythmpad (true); pad.select (0); pad.setMode (false); pad.random(); expect (pad.viewed().name, "Random 1"); pad.random(); pad.random();
+            auto list = pad.rows(); CHECK (list.size() > 10 && list[3].rhythm.held && list[4].random < 0); expect (list[0].rhythm.name, "Random 3"); expect (list[2].rhythm.name, "Random 1");
+            mouse (pad.lockArea (2).getCentre(), pad.lockArea (2).getCentre()); CHECK (pad.rows()[2].locked && std::string (pad.viewed().name) == "Random 3");
+            mouse (pad.listArea (1).getCentre(), pad.listArea (1).getCentre()); expect (pad.viewed().name, "Random 2"); CHECK (! p.hasOwnRhythm (0));
+            pad.assign (3, list[2].rhythm); CHECK (pad.one && pad.slot == 3 && p.hasOwnRhythm (3) && p.getRhythm (3) == list[2].rhythm); expect (p.getRhythm (0).name, "Random 2");
+            pad.undo(); CHECK (! p.hasOwnRhythm (3)); pad.assign (9, list[2].rhythm); CHECK (! p.hasOwnRhythm (9));
+            for (int i = 0; i < 9; ++i) pad.random();
+            expect (pad.rows()[7].rhythm.name, "Random 1"); expect (pad.rows()[0].rhythm.name, "Random 12");
+            pad.setMode (true); expect (pad.viewed().name, "Random 12 as arp"); pad.random(); expect (pad.viewed().name, "Random 1"); pad.setMode (false); expect (pad.viewed().name, "Random 1 as chords");
+            for (int i = 0; i < 8; ++i) p.lockRandom (false, i, true);
+            pad.tick(); CHECK (! pad.dice.isEnabled()); pad.random(); expect (pad.viewed().name, "Random 1 as chords");
+            pad.scrollTo (10000); const int last = (int) pad.rows().size() - 1; CHECK (pad.scroll > 0 && pad.listSpace().contains (pad.listArea (last)));
+            mouse (pad.listArea (last).getCentre(), pad.listArea (last).getCentre()); expect (pad.viewed().name, pad.rows()[(size_t) last].rhythm.name);
+            pad.scrollTo (0); for (int i = 0; i < 8; ++i) p.lockRandom (false, i, false); ce->refreshNow();
+            const theory::Rhythm four = makeRhythm (rhythmGenres()[0].chords[0]); juce::Component source; juce::DragAndDropTarget::SourceDetails d ("rhythm", &source, {});
+            CHECK (pad.slots[1]->isInterestedInDragSource (d) && ! pad.slots[12]->isInterestedInDragSource (d)); for (auto* c : ce->getContent().getChildren()) if (auto* s = dynamic_cast<ui::Slot*> (c)) CHECK (! s->isInterestedInDragSource (d));
+            pad.assign (1, four); pad.select (1); CHECK (pad.one); pad.clearAll();
+        }
+
         // Anything at all on the screen leaves a rhythm that can be played, and draws
         ce->showRhythmpad (true); std::mt19937 rng (11);
         for (int i = 0; i < 1500; ++i)
@@ -846,6 +1061,16 @@ int main (int argc, char** argv)
             p.setMelody (m); ce->showMelody (true); ce->getMelodyPanel().melodyArrived(); ce->getMelodyPanel().choose (2);
             for (int i = 0; i < 100; ++i) p.processBlock (buf, m0);
         }
+        if (argc == 4 && juce::String (argv[2]) == "pads")           // out.png pads <genre name>. Set EXOTIC=7 for 7#9
+        {
+            p.setChoice ("key", 0); p.setChoice ("scale", 1); p.setChoice ("type", 0); p.setChoice ("smooth", 1); p.loadProgression (6); p.genre = genreNamed (argv[3]);
+            p.setChoice ("exotic", juce::SystemStats::getEnvironmentVariable ("EXOTIC", "0").getIntValue());
+        }
+        if (argc > 2 && juce::String (argv[2]) == "build")                                                 // out.png build
+        {
+            p.preview = false; p.processBlock (buf, m0); p.setChoice ("key", 0); p.setChoice ("scale", 1); p.setChoice ("type", 0); p.loadProgression (7);
+            for (int i = 0; i < 3; ++i) p.setSlotBass (i, 5 - p.getSlot (i).root); ce->highlight (0); ce->showBuilder (true);
+        }
         if (argc > 2 && juce::String (argv[2]) == "sketch")          // out.png sketch <number of chords, 0 to 16> <which one is open> [genre name]
         {
             const int chords = juce::String (argv[3]).getIntValue(), open = juce::String (argv[4]).getIntValue();
@@ -860,7 +1085,7 @@ int main (int argc, char** argv)
         {
             const juce::StringArray more (argv + 3, argc - 3); p.preview = false; m0.clear(); p.processBlock (buf, m0); p.setChoice ("type", 3); p.setChoice ("key", 0); p.setChoice ("scale", 1); p.setChoice ("smooth", 1); p.loadProgression (0);
             p.genre = genreNamed (more[0].toStdString()); ce->showRhythmpad (true); auto& pad = ce->getRhythmpad(); ce->refreshNow(); pad.setMode (more.contains ("arp"));
-            if (more.contains ("own")) { pad.pick (2); pad.select (1); pad.setScope (true); } pad.pick (more[1].getIntValue()); if (more.contains ("off")) p.setChoice ("rhythm", 0); if (more.contains ("none")) for (int i = 0; i < 16; ++i) p.setSlot (i, {});
+            if (more.contains ("own")) { pad.pick (2); pad.select (1); pad.setScope (true); } for (int i = 0; i < 10 && more.contains ("random"); ++i) { pad.random(); if (i == 4 || i == 8) p.lockRandom (more.contains ("arp"), 0, true); } pad.pick (more[1].getIntValue()); if (more.contains ("off")) p.setChoice ("rhythm", 0); if (more.contains ("none")) for (int i = 0; i < 16; ++i) p.setSlot (i, {});
             p.stopAudition(); p.preview = true; for (int i = 0; i < 60; ++i) { m0.clear(); p.processBlock (buf, m0); }
         }
         ce->refreshNow();

@@ -9,7 +9,8 @@ static StringArray keyNames() { return { "C", "C#/Db", "D", "D#/Eb", "E", "F", "
 static AudioProcessorValueTreeState::ParameterLayout createLayout()
 {
     AudioProcessorValueTreeState::ParameterLayout l;
-    StringArray scaleNames, typeNames;
+    StringArray scaleNames, typeNames, exoticNames { "Off" };
+    for (auto& t : theory::exoticTypes()) exoticNames.add (t.name);
     for (auto& s : theory::scales())     scaleNames.add (s.name);
     for (auto& t : theory::chordTypes()) typeNames.add (t.name);
 
@@ -37,6 +38,7 @@ static AudioProcessorValueTreeState::ParameterLayout createLayout()
     amount ("strum", "Strum", 80.0f, 0.0f);
     amount ("human", "Humanise", 100.0f, 15.0f);
     amount ("volume", "Volume", 100.0f, 70.0f);
+    choice ("exotic", "Exotic chord type", exoticNames, 0);
     return l;
 }
 
@@ -156,6 +158,40 @@ void ChordShaperProcessor::useSharedRhythm (int slot)
     slotsChanged();
 }
 
+bool ChordShaperProcessor::canAddRandom (bool arp) const
+{
+    const ScopedLock l (randomLock);
+    const auto& list = randoms[arp ? 1 : 0];
+    return (int) list.size() < maxRandoms || std::any_of (list.begin(), list.end(), [] (auto& r) { return ! r.locked; });
+}
+
+void ChordShaperProcessor::addRandom (theory::Rhythm& r)
+{
+    if (! canAddRandom (r.arp)) return;
+    {
+        const ScopedLock l (randomLock);
+        auto& list = randoms[r.arp ? 1 : 0];
+        r.setName ("Random " + std::to_string (++randomCount[r.arp ? 1 : 0]));
+        for (int i = (int) list.size(); --i >= 0 && (int) list.size() >= maxRandoms;)
+            if (! list[(size_t) i].locked) list.erase (list.begin() + i);
+        list.insert (list.begin(), { r, false });
+    }
+    ++randomVersion;
+    slotsChanged();
+}
+
+void ChordShaperProcessor::lockRandom (bool arp, int index, bool locked)
+{
+    {
+        const ScopedLock l (randomLock);
+        auto& list = randoms[arp ? 1 : 0];
+        if (! isPositiveAndBelow (index, (int) list.size())) return;
+        list[(size_t) index].locked = locked;
+    }
+    ++randomVersion;
+    slotsChanged();
+}
+
 // The shared rhythm runs on from chord to chord. A slot's own one starts with its chord.
 double ChordShaperProcessor::rhythmPhase (int slot) const
 {
@@ -193,7 +229,7 @@ void ChordShaperProcessor::loadProgression (int index)
     {
         beats[(size_t) i] = 4;
         slots[(size_t) i] = i < (int) p.degrees.size()
-            ? theory::diatonicChord (choice ("key"), choice ("scale"), p.degrees[(size_t) i], choice ("type")).pack() : 0;
+            ? theory::diatonicChord (choice ("key"), choice ("scale"), p.degrees[(size_t) i], chordType()).pack() : 0;
     }
     slotsChanged();
 }
@@ -578,7 +614,7 @@ void ChordShaperProcessor::handleNoteOn (int note, float velocity, int t, bool p
     }
     if (partOfChord || choice ("keys") == 0) { startGroup (note, { note }, velocity, t, false); return; }
 
-    const int key = choice ("key"), scale = choice ("scale"), type = choice ("type");
+    const int key = choice ("key"), scale = choice ("scale"), type = chordType();
 
     const auto& zone = keyLayout();
 
@@ -611,6 +647,7 @@ void ChordShaperProcessor::handleNoteOn (int note, float velocity, int t, bool p
             {
                 pcs = 0;
                 for (int i = 0; i < 24; ++i) if (c.mask & (1u << i)) pcs |= 1u << theory::mod12 (c.root + i);
+                pcs |= 1u << c.bassPc();
             }
         }
         n = theory::snapTo (note, pcs);
@@ -739,7 +776,7 @@ void ChordShaperProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&
     const bool playDrums = run && useInternal && practiceDrums && showRhythmpad;
     if (playDrums)
         for (auto k = (juce::int64) std::ceil (pos * 2 - 1.02 * perSample); k * 0.5 < pos + (num - 0.51) * perSample; ++k)   // every half beat
-            drums.beat ((int) (k % 8), theory::rhythmGenres()[(size_t) theory::rhythmGenreFor (theory::genres()[(size_t) genre.load()].name)].halfTime,
+            drums.beat ((int) (k % 8), theory::rhythmGenres()[(size_t) theory::rhythmGenreFor (theory::genres()[(size_t) genre.load()].name)].beat,
                         jlimit (0, num - 1, roundToInt ((k * 0.5 - pos) / perSample)));
 
     int nextSeq = std::numeric_limits<int>::max(), nextIndex = 0;
@@ -967,6 +1004,14 @@ void ChordShaperProcessor::getStateInformation (MemoryBlock& dest)
     StringArray rhythms { "all=" + writeRhythm (getRhythm (allSlots)) };
     for (int i = 0; i < numSlots; ++i) if (hasOwnRhythm (i)) rhythms.add (String (i) + "=" + writeRhythm (getRhythm (i)));
     state.setProperty ("rhythms", rhythms.joinIntoString (";"), nullptr);
+    StringArray made;
+    {
+        const ScopedLock l (randomLock);
+        for (int arp = 0; arp < 2; ++arp)
+            for (auto& r : randoms[(size_t) arp]) made.add (String (arp ? "arp" : "chords") + (r.locked ? " locked=" : "=") + writeRhythm (r.rhythm));
+        state.setProperty ("randomCounts", String (randomCount[0]) + "," + String (randomCount[1]), nullptr);
+    }
+    state.setProperty ("randoms", made.joinIntoString (";"), nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, dest);
 }
 
@@ -1006,6 +1051,19 @@ void ChordShaperProcessor::setStateInformation (const void* data, int size)
         for (size_t i = 0; i < numSlots; ++i) ownRhythm[i] = has[i];
     }
     ++rhythmVersion;
+    {
+        const ScopedLock l (randomLock);
+        const auto counts = StringArray::fromTokens (state["randomCounts"].toString(), ",", "");
+        for (int arp = 0; arp < 2; ++arp) { randoms[(size_t) arp].clear(); randomCount[(size_t) arp] = jmax (0, counts[arp].getIntValue()); }
+        for (auto& entry : StringArray::fromTokens (state["randoms"].toString(), ";", ""))
+        {
+            theory::Rhythm r;
+            if (! readRhythm (entry.fromFirstOccurrenceOf ("=", false, false), r)) continue;
+            auto& list = randoms[r.arp ? 1 : 0];
+            if ((int) list.size() < maxRandoms) list.push_back ({ r, entry.upToFirstOccurrenceOf ("=", false, false).endsWith ("locked") });
+        }
+    }
+    ++randomVersion;
     theory::Melody m;
     m.beatsPerBar = jlimit (1, 16, (int) state.getProperty ("melodyBar", 4));
     for (auto& n : StringArray::fromTokens (state["melody"].toString(), ",", ""))
@@ -1015,6 +1073,7 @@ void ChordShaperProcessor::setStateInformation (const void* data, int size)
     }
     setMelody (std::move (m));
     params.replaceState (state);
+    if (! state.getChildWithProperty ("id", "exotic").isValid()) setChoice ("exotic", 0);      // a set from before there were any
 }
 
 AudioProcessorEditor* ChordShaperProcessor::createEditor() { return new ChordShaperEditor (*this); }

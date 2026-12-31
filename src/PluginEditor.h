@@ -24,6 +24,7 @@ void drawBox (juce::Graphics&, juce::Rectangle<float>, juce::Colour fill, float 
 juce::Rectangle<float> slim (juce::Rectangle<int>);                // where a control's box is drawn, a little less high than the area it can be clicked in
 juce::Font font (float size, bool bold = false);
 juce::Colour degreeColour (int degree);
+juce::File writeMidiFile (const juce::MidiFile&, const juce::String& name);   // in the temp folder
 void drawOptions (juce::Graphics&, juce::Rectangle<int>, const juce::StringArray&, int selected, bool enabled);
 
 struct Look : juce::LookAndFeel_V4
@@ -68,6 +69,8 @@ struct Segments : juce::Component, HelpArea
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
     juce::StringArray options, helpTexts; int selected = 0;   // one help text for each option, or one for them all
+    bool overruled = false;                                    // something else is in charge, so none is shown as selected
+    std::function<void()> onPick;
     std::unique_ptr<juce::ParameterAttachment> attachment;
 };
 
@@ -98,7 +101,8 @@ struct Pad : juce::Component, HelpArea
     juce::Rectangle<int> addArea() const { return getLocalBounds().removeFromRight (30).removeFromTop (30); }
     juce::Rectangle<int> bassArea() const { return getLocalBounds().removeFromRight (42).removeFromBottom (28).reduced (4); }   // drag from here for the bass note alone
     ChordShaperProcessor& proc; const int row, degree;
-    theory::Chord chord; juce::String name, label; bool lit = false, pressed = false, bassOnly = false;
+    theory::Chord chord; juce::String name, label; int use = 0;     // how much the genre uses it, see theory::genreUse
+    bool lit = false, pressed = false, bassOnly = false;
 };
 
 struct Slot : juce::Component, juce::DragAndDropTarget, HelpArea
@@ -109,7 +113,11 @@ struct Slot : juce::Component, juce::DragAndDropTarget, HelpArea
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
-    bool isInterestedInDragSource (const SourceDetails& d) override { return ! d.description.toString().startsWith ("bass"); }
+    bool isInterestedInDragSource (const SourceDetails& d) override 
+    {
+        const auto s = d.description.toString();
+        return ! s.startsWith ("bass") && (s != "rhythm" || (onRhythm != nullptr && proc.getSlot (index).valid()));
+    }
     void itemDragEnter (const SourceDetails&) override { over = true; repaint(); }
     void itemDragExit (const SourceDetails&) override { over = false; repaint(); }
     void itemDropped (const SourceDetails&) override;
@@ -122,9 +130,12 @@ struct Slot : juce::Component, juce::DragAndDropTarget, HelpArea
     juce::Rectangle<int> plusArea() const { return lengthArea().withTrimmedLeft (compact ? getWidth() - 24 : getWidth() / 2); }
     juce::String lengthText (int beats) const;
     void showLengths();
+    void showBass();
+    void chooseBass (int semitones);                               // above the chord's root
     ChordShaperProcessor& proc; const int index; const bool compact; bool over = false, pressed = false, selected = false, bassOnly = false;
     std::function<void()> onSelect;                                // Sketchpad and Rhythmpad: a click opens the chord instead of only playing it
     std::function<void()> onHighlight;                             // the main screen: a click also marks the slot, for the Delete key
+    std::function<void()> onRhythm;                                // Rhythmpad: a rhythm from the list was dropped here
     const char *openHelp = help::sketchSlot, *emptyHelp = help::sketchEmpty;
 };
 
@@ -159,6 +170,8 @@ struct Keyboard : juce::Component, HelpArea
 };
 
 // The three screens, across the top of the window.
+void drawLogo (juce::Graphics&, juce::Rectangle<float>);           // the Grooves mark, the same drawing as logo/icon.svg
+
 struct Tabs : juce::Component, HelpArea
 {
     static constexpr int height = 32, tabWidth = 156;
@@ -168,7 +181,10 @@ struct Tabs : juce::Component, HelpArea
     void mouseMove (const juce::MouseEvent& e) override { if (const int t = tabAt (e.getPosition()); t != hover) { hover = t; repaint(); } }
     void mouseExit (const juce::MouseEvent&) override { hover = -1; repaint(); }
     juce::String helpAt (juce::Point<int>) const override;
-    juce::Rectangle<int> tabArea (int i) const { return { 4 + i * (tabWidth + 2), 4, tabWidth, height - 4 }; }
+    juce::Rectangle<int> tabArea (int i) const { return { 38 + i * (tabWidth + 2), 4, tabWidth, height - 4 }; }
+    juce::Rectangle<int> logoArea() const { return { 9, 4, 24, 24 }; }
+    juce::Rectangle<int> buildArea() const { return { getWidth() - 340, 4, 324, height - 4 }; }
+    static juce::String buildText();                               // version, build number, and when it was built in this computer's time
     int tabAt (juce::Point<int> p) const { for (int i = 0; i < 3; ++i) if (tabArea (i).contains (p)) return i; return -1; }
     void show (int tab) { open = tab; repaint(); }
     int open = 0, hover = -1;                                      // 0 ChordShaper, 1 ProgressionShaper, 2 RhythmShaper
@@ -201,6 +217,45 @@ struct MelodyPanel : juce::Component, HelpArea
     theory::Melody melody;
     std::unique_ptr<juce::FileChooser> chooser;
     unsigned seed = 0; int selected = -1, hover = -1, keyHash = -1;
+};
+
+// Build a chord: any root, any shape or notes, and any bass note. Covers the chord pads while it is open.
+struct Builder : juce::Component, HelpArea
+{
+    static constexpr int top = 58, gridX = 108, gridW = 852, maxNotes = 10;
+    explicit Builder (ChordShaperProcessor&);
+    juce::String helpAt (juce::Point<int>) const override;
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void start (int slot);                                         // on that slot's chord, or the key's own if there is none
+    void open (int slot);                                          // the slot that Replace changes, or -1. Shows its chord
+    void tick();
+    void setRoot (int pc);                                         // moves the shape. A chosen bass note stays where it is
+    void setShape (uint32_t mask) { chord.mask = mask; repaint(); }
+    void toggleNote (int interval);
+    void setBass (int pc) { chord.bass = theory::mod12 (pc - chord.root); repaint(); }
+    void putIn (int slot);
+    static juce::Rectangle<int> cell (int i, int y, int h) { const int a = gridX + i * gridW / 12, b = gridX + (i + 1) * gridW / 12; return { a, y, b - a, h }; }
+    static juce::Rectangle<int> nameArea() { return { gridX, 8, 210, 46 }; }
+    static juce::Rectangle<int> rootArea (int pc) { return cell (pc, 64, 28); }
+    static juce::Rectangle<int> shapeArea (int i) { return cell (i % 12, 102 + i / 12 * 29, 28); }
+    static juce::Rectangle<float> keyArea (int key);               // three octaves from C, so any root has two octaves above it
+    static juce::Rectangle<int> bassArea (int pc) { return cell (pc, 296, 28); }
+    int intervalOf (int key) const { const int i = key - chord.root; return i < 0 ? i + 12 : i > 23 ? i - 12 : i; }   // keys out of reach count as the same note in reach
+    int keyAt (juce::Point<int>) const;                            // or -1
+
+    ChordShaperProcessor& proc;
+    theory::Chord chord;
+    int slot = -1;
+    juce::TextButton add, replace, close { "Close" };
+    std::function<void (int)> onSlot;                              // a chord was put there
+
+private:
+    juce::uint64 seen = 0;                                         // the slot's chord when it was last read
+    bool pressed = false, onName = false;
 };
 
 // Sketchpad: pick a chord and the ones that could follow fan out to the right. It edits the same slots as the main screen,
@@ -266,7 +321,7 @@ private:
 };
 
 // Rhythmpad: pick, make up or draw the rhythm or arp the chords are played with. In the same place as Sketchpad.
-struct Rhythmpad : juce::Component, HelpArea
+struct Rhythmpad : juce::Component, HelpArea, private juce::ScrollBar::Listener
 {
     static constexpr int top = 58, gridX = 306, gridW = 654;       // positions inside count from the window's top
     explicit Rhythmpad (ChordShaperProcessor&);
@@ -278,6 +333,7 @@ struct Rhythmpad : juce::Component, HelpArea
     void mouseUp (const juce::MouseEvent&) override;
     void mouseMove (const juce::MouseEvent&) override;
     void mouseExit (const juce::MouseEvent&) override { hover = -1; repaint(); }
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     void visibilityChanged() override;
     void tick();                                                   // 30 times a second while it is open
 
@@ -288,14 +344,22 @@ struct Rhythmpad : juce::Component, HelpArea
     void removeSelected();                                         // the Delete key
     void setScope (bool onlyThisChord);
     void setMode (bool arp);
-    void pick (int row);
+    void pick (int row);                                           // on the shared rhythm or the chord's own, whichever is open
+    void assign (int slot, const theory::Rhythm&);                 // gives one chord its own
     void random();
     void undo();
     void clearAll();
     juce::Rectangle<int> laneArea (int lane) const;                // where each row of steps is, without this component's offset
     juce::Rectangle<int> loudArea() const { return { gridX, 333, gridW, 44 }; }
-    juce::Rectangle<int> listArea (int row) const { return { 14, 188 + row * 36, 178, 33 }; }
-    std::vector<theory::Rhythm> examples() const;                  // the list on the left
+    // The list on the left: the rhythms Random made, then Held, then the genre's examples
+    struct Row { theory::Rhythm rhythm; int random = -1; bool locked = false; };
+    std::vector<Row> rows() const;
+    static juce::Rectangle<int> listSpace() { return { 14, 190, 178, 249 }; }
+    juce::Rectangle<int> listArea (int row) const { return { 14, 190 + row * 36 - scroll, 178, 33 }; }
+    juce::Rectangle<int> lockArea (int row) const { return listArea (row).removeFromRight (30); }
+    int rowAt (juce::Point<int>) const;                            // or -1
+    void scrollTo (int pixels);
+    int scroll = 0;
 
     ChordShaperProcessor& proc;
     int slot = 0;                                                  // the chord it shows and plays
@@ -303,6 +367,7 @@ struct Rhythmpad : juce::Component, HelpArea
     Choice mode, scope, sizes, bars, direction, octaves;
     juce::TextButton dice { "Random" }, shared { "Use shared" }, left, right, undoButton { "Undo" }, play { "Play" }, sync { "Follow Live" }, clear { "Clear rhythm" };
     juce::Slider swing, gate;
+    juce::ScrollBar listBar { true };
     juce::OwnedArray<Slot> slots;
     DragHandle handle, bassHandle;
 
@@ -312,6 +377,8 @@ private:
     template <typename Edit> void change (Edit&& edit, bool undoable = true) { auto r = viewed(); if (undoable) keep(); edit (r); proc.setRhythm (target(), r); refresh(); }
     void refresh();                                                // puts the controls where the rhythm says
     void hear (bool wholeBar);
+    void showCurrent();                                            // scrolls the list to the rhythm in use
+    void scrollBarMoved (juce::ScrollBar*, double start) override { scrollTo (juce::roundToInt (start)); }
     void setLoud (juce::Point<int>);
     int stepAt (int x) const { const int n = viewed().total(); return juce::jlimit (0, n - 1, (x - gridX) * n / gridW); }
 
@@ -319,7 +386,8 @@ private:
     std::vector<Snapshot> past;
     std::mt19937 rng { std::random_device {}() };
     theory::Rhythm before, last;                                   // as it was when the drag began, and when last drawn
-    int dragLane = -1, dragStart = 0, hover = -1, step = -1;
+    int dragLane = -1, dragStart = 0, hover = -1, step = -1, pressedRow = -1, listGenre = -1;
+    theory::Rhythm carried;                                        // the one being dragged out of the list
     bool onNote = false, moved = false, dragLoud = false, hearing = false;
     double hearUntil = 0;
     juce::String lastState;
@@ -337,6 +405,8 @@ public:
     bool isInterestedInFileDrag (const juce::StringArray& f) override { return f.size() == 1 && juce::File (f[0]).hasFileExtension ("mid;midi"); }
     void filesDropped (const juce::StringArray& f, int, int) override { showMelody (true); melodyPanel.load (juce::File (f[0])); }
     void showMelody (bool);
+    void showBuilder (bool);
+    ui::Builder& getBuilder() { return builder; }
     void showSketchpad (bool);
     void showRhythmpad (bool);
     ui::Rhythmpad& getRhythmpad() { return rhythmpad; }
@@ -364,6 +434,7 @@ private:
     void timerCallback() override;
     void layout();
     void showProgressions();
+    void showExotic();
     void updateKeyHelp();
     void updateScreen();
     void toggleListening();
@@ -378,8 +449,8 @@ private:
     ui::Tabs tabs;
     juce::ComboBox key, scale, sound, melody, genre;
     juce::TextButton detect { "Detect key" }, play { "Play" }, sync { "Follow Live" }, presets { "Progressions" }, clear { "Clear" },
-                     smooth { "Smooth" }, bass { "Bass note" }, keys { "Trigger keys" }, slotKeys { "Slots from C1" }, fromMelody { "Chords from melody" }, helpButton { "Help" },
-                     rhythm { "Rhythm on" }, drums { "Practice drums" };
+                     smooth { "Smooth" }, bass { "Bass note" }, keys { "Trigger keys" }, slotKeys { "Slots from C1" }, fromMelody { "Chords from melody" }, build { "Build a chord" }, helpButton { "Help" },
+                     rhythm { "Rhythm on" }, exotic { "Exotic" }, drums { "Practice drums" };
     juce::Slider volume, strum, human;
     ui::Segments type, voicing, inversion, octave;
     juce::OwnedArray<ui::Pad> pads;
@@ -387,6 +458,7 @@ private:
     ui::DragHandle handle, bassHandle;
     ui::Keyboard keyboard;
     ui::MelodyPanel melodyPanel;
+    ui::Builder builder;
     ui::Sketchpad sketchpad;
     ui::Rhythmpad rhythmpad;
     juce::OwnedArray<ComboAttachment> comboAttachments;

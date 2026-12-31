@@ -2,7 +2,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Harmonise.h"
 #include "Sketch.h"
-#include "Rhythm.h"
+#include "RhythmPresets.h"
 #include "Drums.h"
 
 // Keyboard zones, using Ableton's note names (C3 = 60).
@@ -50,6 +50,9 @@ public:
 
     int choice (const char* id) const { return juce::roundToInt (params.getRawParameterValue (id)->load()); }
     void setChoice (const char* id, int value);
+    // The chord type for the pads: an exotic one if that is on, otherwise the Chord setting. Exotic has its own parameter,
+    // because adding options to "type" would shift automation that Live has recorded for it.
+    int chordType() const { const int x = choice ("exotic"); return x > 0 ? (int) theory::chordTypes().size() + x - 1 : choice ("type"); }
     const zones::Layout& keyLayout() const { return choice ("slotkeys") != 0 ? zones::fromC1 : zones::fromC0; }
 
     void audition (const theory::Chord&);
@@ -58,6 +61,8 @@ public:
 
     theory::Chord getSlot (int i) const { return theory::Chord::unpack (slots[(size_t) i].load()); }
     void setSlot (int i, const theory::Chord&);                             // emptying a slot also drops its own rhythm
+    void setSlotBass (int i, int semitones) { if (auto c = getSlot (i); c.valid()) { c.bass = theory::mod12 (semitones); setSlot (i, c); } }   // above the chord's root
+    int  firstEmptySlot() const { for (int i = 0; i < numSlots; ++i) if (! getSlot (i).valid()) return i; return -1; }
     void swapSlots (int a, int b);
     int  getBeats (int i) const { return beats[(size_t) i].load(); }
     void setBeats (int i, int b) { beats[(size_t) i] = juce::jlimit (1, 32, b); slotsChanged(); }
@@ -77,7 +82,7 @@ public:
     juce::MidiFile createMidiFile() const { return progressionMidi (false); }                                      // the whole progression
     juce::MidiFile createMidiFile (const theory::Chord& c, int numBeats) const { return chordMidi (c, numBeats, false); }  // one chord, held
     juce::MidiFile createSlotMidiFile (int slot) const { return slotMidi (slot, false); }                          // one slot, voiced as in the progression
-    // Only each chord's root, for a separate bass track. The same whether or not the Bass note button is on.
+    // Only each chord's bass note, for a separate bass track. The same whether or not the Bass note button is on.
     juce::MidiFile createBassMidiFile() const { return progressionMidi (true); }
     juce::MidiFile createBassMidiFile (const theory::Chord& c, int numBeats) const { return chordMidi (c, numBeats, true); }
     juce::MidiFile createSlotBassMidiFile (int slot) const { return slotMidi (slot, true); }
@@ -101,6 +106,15 @@ public:
     theory::Rhythm rhythmPlaying (int slot) const { return rhythmOn() ? getRhythm (slot) : theory::heldRhythm(); }
     void setRhythm (int slot, const theory::Rhythm&);                       // for allSlots, the shared one
     void useSharedRhythm (int slot);
+    // The rhythms Random has made, newest first, apart for chords and arps. They are numbered on and on, and the oldest one
+    // that isn't locked makes room for a new one. A chord keeps its own copy, so it never loses a rhythm that way.
+    static constexpr int maxRandoms = 8;
+    struct RandomRhythm { theory::Rhythm rhythm; bool locked = false; };
+    std::vector<RandomRhythm> getRandoms (bool arp) const { const juce::ScopedLock l (randomLock); return randoms[arp ? 1 : 0]; }
+    bool canAddRandom (bool arp) const;                                     // not while all of them are locked
+    void addRandom (theory::Rhythm&);                                       // also gives it its name
+    void lockRandom (bool arp, int index, bool locked);
+    std::atomic<int> randomVersion { 0 };
     double rhythmPhase (int slot) const;                                    // how many beats into its rhythm a slot's chord starts
     theory::SlotNotes slotNotes (int slot) const;
     void auditionSlot (int slot, bool withRhythm);                          // until stopAudition
@@ -114,7 +128,8 @@ public:
     int editorWidth = 980;
     bool showHelp = false, showSketchpad = false;
     std::atomic<bool> showRhythmpad { false };
-    std::atomic<int> genre { 0 };                  // for Sketchpad and Rhythmpad, an index into theory::genres()
+    std::atomic<int> genre { 0 };                  // for all three screens, an index into theory::genres()
+    // Sketchpad picks chords by what they do, so it keeps to the Chord setting when Exotic is on.
     theory::SketchSettings sketchSettings() const { return { choice ("key"), choice ("scale"), choice ("type"), genre }; }
 
 private:
@@ -173,6 +188,9 @@ private:
     std::array<theory::Rhythm, numSlots> ownRhythms;           // both guarded by rhythmLock
     std::array<std::atomic<bool>, numSlots> ownRhythm {};
     std::atomic<int> rhythmVersion { 0 };
+    juce::CriticalSection randomLock;                          // never taken by the audio thread
+    std::array<std::vector<RandomRhythm>, 2> randoms;          // chords, arps
+    std::array<int, 2> randomCount {};
     int rhythmSeen = 0; bool rhythmWasOn = true;
     std::array<Player, numPlayers> players;
     double beatsPerSample = 0, hostPhase = 0, expectedHost = 0;

@@ -23,6 +23,7 @@ ChordShaper is Dragan Kocovski's chord-writing plugin, similar in basic function
 | Exported clips playing correctly on the plugin's own track | Fixed in the latest build. Passed automated tests, not yet tried in Live |
 | ProgressionShaper and 16 slots | Built. Covered by automated tests, not yet tried in Live |
 | RhythmShaper: rhythms and arps | Built. Covered by automated tests, not yet tried in Live |
+| Build a chord, and bass notes other than the root | Built. Covered by automated tests, not yet tried in Live |
 | Mac version | Not built or tested |
 | Installer and code signing | Not started |
 
@@ -40,6 +41,8 @@ ChordShaper is Dragan Kocovski's chord-writing plugin, similar in basic function
 - **Scales:** 14 seven-note scales, any key
 - **Chord rows:** "In key", "Leads to" (the chord that pulls towards each degree) and "Borrowed" (from the parallel major or minor)
 - **Chord types:** Triad, 6, 7, 9, 11, add9, sus2, sus4
+- **Exotic chord types:** aug, dim7, m7b5, m(maj7), maj7#11, maj7#5, 7#9, 7b9, 7#5, 9#11. Fixed shapes on every pad. They have their own parameter so automation of the Chord type stays right.
+- **Genre on the ChordShaper screen:** marks the chords the genre uses, "Often" for those in at least two of every five of its loops in `src/Sketch.h`, a dot for the rest. Chords that aren't on a pad, such as Db in C minor, can't be marked.
 - **Voicings:** Close, Open, Drop 2, Spread, Shell, plus inversions, octave and an added bass note
 - **Smooth:** picks the inversion closest to the previous chord. It overrides the Inversion setting.
 - **Feel:** strum (0 to 80 ms) and humanise
@@ -76,7 +79,8 @@ On the plugin's keyboard, keys you press are coral and the notes being played ar
 | `src/PluginProcessor.*` | MIDI, timing, melody capture, saving, MIDI export |
 | `src/PluginEditor.*` | The interface |
 | `src/Sketchpad.cpp` | The ProgressionShaper screen (declared in `PluginEditor.h`) |
-| `src/Rhythm.h` | Rhythms and arps: the examples, editing, and the notes each one plays. No JUCE. Playback and MIDI export both use `rhythmEvents`, so they match. |
+| `src/Rhythm.h` | Rhythms and arps: Random, editing, and the notes each one plays. No JUCE. Playback and MIDI export both use `rhythmEvents`, so they match. |
+| `src/RhythmPresets.h` | The example rhythms and arps for each genre. Written from general knowledge of the styles, not copied from tracks. No JUCE. |
 | `src/Rhythmpad.cpp` | The RhythmShaper screen (declared in `PluginEditor.h`) |
 | `src/Drums.h` | The practice drums, which are only heard and never sent as MIDI |
 | `src/Help.h` | The wording of the popup help. Shown while the Help button is on. |
