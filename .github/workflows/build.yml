@@ -1,7 +1,7 @@
 name: Build
 
-# Windows builds on every pull request and on main. The Mac build costs about six times
-# as much per minute, so it only runs when ticked under Actions > Build > Run workflow.
+# Windows builds on every pull request and on main. The Mac version is only built when
+# ticked under Actions > Build > Run workflow.
 on:
   push:
     branches: [main]
@@ -26,25 +26,15 @@ concurrency:
 jobs:
   windows:
     name: Windows
-    # Builds on the self-hosted runner on Dragan's PC, which uses no Actions credits. Only safe while the
-    # repository is private. To use GitHub's PC instead, set the repository variable WINDOWS_RUNNER to "windows-latest".
-    runs-on: ${{ vars.WINDOWS_RUNNER || 'self-hosted' }}
+    # Always GitHub's own machines, which are free for public repositories. Never use a self-hosted
+    # runner while the repository is public: outside pull requests could run code on that PC.
+    runs-on: windows-latest
     timeout-minutes: 30
     defaults:
       run:
         shell: cmd
     steps:
       - uses: actions/checkout@v4
-      - name: Find CMake
-        # Visual Studio includes CMake but doesn't put it on the PATH.
-        run: |
-          where cmake >nul 2>&1 && exit /b 0
-          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -find Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe`) do (
-            echo %%~dpi>>"%GITHUB_PATH%"
-            exit /b 0
-          )
-          echo CMake was not found. Install the Visual Studio C++ Build Tools.
-          exit /b 1
       - name: Configure
         run: cmake -S . -B build -A x64 -DCHORDSHAPER_TESTS=ON
       - name: Build
@@ -58,30 +48,6 @@ jobs:
           path: build/ChordShaper_artefacts/Release/VST3/*.vst3
           if-no-files-found: error
           retention-days: 30
-      - name: Install into this PC's VST3 folder
-        # Only on Dragan's PC. The newest build wins, whether it is from main or a pull request.
-        # Live can keep the old file loaded, so that is renamed rather than overwritten.
-        if: >-
-          runner.environment == 'self-hosted' &&
-          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-        run: |
-          set "SRC=build\ChordShaper_artefacts\Release\VST3\ChordShaper.vst3\Contents\x86_64-win\ChordShaper.vst3"
-          set "DEST=%CommonProgramFiles%\VST3\ChordShaper.vst3\Contents\x86_64-win"
-          if not exist "%DEST%\" mkdir "%DEST%" 2>nul
-          del /q "%DEST%\*.old" "%DEST%\*.new" 2>nul
-          copy /y "%SRC%" "%DEST%\ChordShaper.new" >nul || goto failed
-          if not exist "%DEST%\ChordShaper.vst3" goto place
-          ren "%DEST%\ChordShaper.vst3" "ChordShaper-%GITHUB_RUN_ID%-%GITHUB_RUN_ATTEMPT%.old" || goto failed
-          :place
-          ren "%DEST%\ChordShaper.new" ChordShaper.vst3 || goto restore
-          echo Installed in %DEST%. Restart Live if it was open.
-          echo Installed in `%DEST%`. Restart Live if it was open.>>"%GITHUB_STEP_SUMMARY%"
-          exit /b 0
-          :restore
-          ren "%DEST%\ChordShaper-%GITHUB_RUN_ID%-%GITHUB_RUN_ATTEMPT%.old" ChordShaper.vst3
-          :failed
-          echo ::warning::Not installed. The runner's account (NETWORK SERVICE) needs Modify permission on "%CommonProgramFiles%\VST3\ChordShaper.vst3". The download is still available.
-          exit /b 0
 
   mac:
     name: Mac
