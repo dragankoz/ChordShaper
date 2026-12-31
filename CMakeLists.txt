@@ -36,6 +36,8 @@ juce_add_plugin(ChordShaper
   PRODUCT_NAME "ChordShaper"
   COMPANY_NAME "Dragan Kocovski"
   BUNDLE_ID "com.dragankoz.chordshaper"
+  ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/logo/icon-512.png"
+  ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/logo/icon-128.png"
   PLUGIN_MANUFACTURER_CODE Drgk
   PLUGIN_CODE Chsh
   FORMATS ${CHORDSHAPER_FORMATS}

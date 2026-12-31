@@ -1,6 +1,36 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="logo/logo-on-dark.svg">
+  <img src="logo/logo-on-light.svg" alt="ChordShaper" width="420">
+</picture>
+
 # ChordShaper
 
 A chord plugin for Windows and Mac. One codebase, same interface on both, built with JUCE 7.0.12.
+
+## Screens
+### ChordShaper
+Chords that fit your key, with voicings and 16 progression slots.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/chordshaper-dark.png">
+  <img src="docs/screenshots/chordshaper-light.png" alt="The ChordShaper screen" width="820">
+</picture>
+
+### ProgressionShaper
+Pick a chord and see where it can go next, brighter towards the top and darker towards the bottom.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/progressionshaper-dark.png">
+  <img src="docs/screenshots/progressionshaper-light.png" alt="The ProgressionShaper screen" width="820">
+</picture>
+
+### RhythmShaper
+Give the chords and bass a rhythm or an arpeggio.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/rhythmshaper-dark.png">
+  <img src="docs/screenshots/rhythmshaper-light.png" alt="The RhythmShaper screen" width="820">
+</picture>
 
 ## Install
 - **Windows (VST3):** copy `ChordShaper.vst3` to `C:\Program Files\Common Files\VST3`

@@ -359,6 +359,13 @@ int main (int argc, char** argv)
         const auto t = ui::Tabs::buildText(); std::cout << t << "\n"; ui::Tabs tabs; tabs.setSize (980, ui::Tabs::height);
         CHECK (t.startsWith ("v0.") && t.containsIgnoreCase ("build ") && (t.endsWith (" am") || t.endsWith (" pm")));
         CHECK (ui::font (13.5f).getStringWidth (t) < tabs.buildArea().getWidth() && ! tabs.buildArea().intersects (tabs.tabArea (2)));
+        CHECK (tabs.getLocalBounds().contains (tabs.logoArea()) && ! tabs.logoArea().intersects (tabs.tabArea (0)) && tabs.tabAt (tabs.logoArea().getCentre()) == -1);
+        {
+            juce::Image img (juce::Image::ARGB, 204, 204, true); juce::Graphics g (img); ui::drawLogo (g, img.getBounds().toFloat());      // three separate grooves, open on the right
+            const auto solid = [&] (int x) { return img.getPixelAt (102 + x, 102).getAlpha() > 128; };
+            for (int x : { -92, -64, -36, 0 }) CHECK (solid (x));
+            for (int x : { -78, -50, -20, 36, 64, 92 }) CHECK (! solid (x));
+        }
         CHECK (std::abs (juce::Time::currentTimeMillis() / 1000 - buildinfo::seconds) < 24 * 3600 && tabs.helpAt (tabs.buildArea().getCentre()) == help::build);
     }
 

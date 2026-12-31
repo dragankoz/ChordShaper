@@ -170,6 +170,8 @@ struct Keyboard : juce::Component, HelpArea
 };
 
 // The three screens, across the top of the window.
+void drawLogo (juce::Graphics&, juce::Rectangle<float>);           // the Grooves mark, the same drawing as logo/icon.svg
+
 struct Tabs : juce::Component, HelpArea
 {
     static constexpr int height = 32, tabWidth = 156;
@@ -179,7 +181,8 @@ struct Tabs : juce::Component, HelpArea
     void mouseMove (const juce::MouseEvent& e) override { if (const int t = tabAt (e.getPosition()); t != hover) { hover = t; repaint(); } }
     void mouseExit (const juce::MouseEvent&) override { hover = -1; repaint(); }
     juce::String helpAt (juce::Point<int>) const override;
-    juce::Rectangle<int> tabArea (int i) const { return { 4 + i * (tabWidth + 2), 4, tabWidth, height - 4 }; }
+    juce::Rectangle<int> tabArea (int i) const { return { 38 + i * (tabWidth + 2), 4, tabWidth, height - 4 }; }
+    juce::Rectangle<int> logoArea() const { return { 9, 4, 24, 24 }; }
     juce::Rectangle<int> buildArea() const { return { getWidth() - 340, 4, 324, height - 4 }; }
     static juce::String buildText();                               // version, build number, and when it was built in this computer's time
     int tabAt (juce::Point<int> p) const { for (int i = 0; i < 3; ++i) if (tabArea (i).contains (p)) return i; return -1; }

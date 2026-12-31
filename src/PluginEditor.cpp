@@ -573,9 +573,25 @@ String Tabs::buildText()
          + String (t.getDayOfMonth()) + " " + t.getMonthName (true) + " " + String (t.getYear()) + ", "
          + String (hour == 0 ? 12 : hour) + ":" + String (t.getMinutes()).paddedLeft ('0', 2) + (t.getHours() < 12 ? " am" : " pm");
 }
+void drawLogo (Graphics& g, Rectangle<float> area)
+{
+    // Drawn on a 240 x 240 square, with the middle of the grooves at 120, 120.
+    const float size = area.getWidth() / 204.0f;
+    const auto place = AffineTransform::translation (-120, -120).scaled (size).translated (area.getCentre());
+    const auto groove = [&] (float radius, float gap, Colour colour)            // gap: degrees left open above and below the right-hand side
+    {
+        Path p; p.addCentredArc (120, 120, radius, radius, 0, degreesToRadians (90.0f + gap), degreesToRadians (450.0f - gap), true);
+        g.setColour (colour.interpolatedWith (lineColour (colour), 0.45f));      // a little deeper on the light background
+        g.strokePath (p, PathStrokeType (18.0f * size, PathStrokeType::curved, PathStrokeType::rounded), place);
+    };
+    groove (92, 38, stable); groove (64, 62, moving); groove (36, 24, tense);
+    Path dot; dot.addEllipse (109, 109, 22, 22);
+    g.setColour (now.text); g.fillPath (dot, place);
+}
 void Tabs::paint (Graphics& g)
 {
     g.fillAll (now.gap);
+    drawLogo (g, logoArea().toFloat());
     g.setColour (now.dim); g.setFont (font (13.5f));
     g.drawText (buildText(), buildArea(), Justification::centredRight, false);
     const char* const names[] { "ChordShaper", "ProgressionShaper", "RhythmShaper" };
